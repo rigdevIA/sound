@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">AurumVox Studio</string>
+    <string name="studio_subtitle">INGENIERÍA VOCAL SOBERANA · 48 KHZ DSP</string>
+    <string name="tab_capture">CAPTURA</string>
+    <string name="tab_console">CONSOLA</string>
+    <string name="tab_model">MODELO</string>
+    <string name="tab_agent">AGENTE</string>
+    <string name="btn_record_live">GRABAR EN VIVO</string>
+    <string name="btn_stop_record">DETENER</string>
+    <string name="btn_import_audio">SUBIR AUDIO</string>
+    <string name="btn_play_raw">ESCUCHAR ORIGINAL</string>
+    <string name="btn_play_edited">ESCUCHAR EDITADA</string>
+    <string name="btn_stop_playback">PARAR AUDIO</string>
+    <string name="btn_export_wav">EXPORTAR WAV 48K</string>
+    <string name="btn_export_html">HTML AUTÓNOMO</string>
+    <string name="btn_import_model">SUBIR GGUF / TFLITE</string>
+    <string name="btn_create_gguf">CREAR BASE GGUF v3</string>
+    <string name="btn_create_tflite">CREAR BASE TFLITE</string>
+    <string name="btn_train_model">ENTRENAR CON VOZ EDITADA</string>
+    <string name="btn_export_gguf">EXPORTAR .GGUF ENTRENADO</string>
+    <string name="btn_export_tflite">EXPORTAR .TFLITE ENTRENADO</string>
+    <string name="btn_speak_text">LEER TEXTO CON TU VOZ</string>
+    <string name="btn_sing_melody">CANTAR CON VOZ EDITADA</string>
+    <string name="permission_mic_required">Se requiere permiso de micrófono para grabar audio PCM real a 48 kHz.</string>
+    <string name="status_ready">ESTUDIO LISTO · 48,000 HZ · FLOAT32 DSP</string>
+</resources>

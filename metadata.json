@@ -1,0 +1,6 @@
+{
+  "name": "AurumVox Studio",
+  "description": "Carbon-fiber & 24k gold precision vocal engineering studio with real 48 kHz DSP editing, GGUF/TFLite binary model training, sovereign singing & speech voice agent, and autonomous standalone HTML edition.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

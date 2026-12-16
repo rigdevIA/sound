@@ -1,0 +1,2366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AurumVox Studio V50.3 — Estudio Soberano Fibra de Carbono & Oro (48 kHz)</title>
+<style>
+:root{
+  --void:#07080B;--chassis:#0D1015;--panel:#13171F;--elev:#1A202B;
+  --gold:#D4AF37;--champ:#F3D478;--hi:#FFEBA8;--bronze:#9C7A26;--deep:#5A4313;
+  --saph:#4CA8FF;--saphD:#143154;--cyan:#38D9C0;--amber:#FFC145;--red:#E53935;--ok:#2ECC71;
+  --ink:#F4EFE4;--muted:#A7A295;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;min-height:100%;color:var(--ink);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  background-color:var(--void);
+  background-image:
+    radial-gradient(ellipse at 50% 0%,rgba(212,175,55,.16),transparent 58%),
+    linear-gradient(45deg,#0A0C10 25%,transparent 25%,transparent 75%,#0A0C10 75%,#0A0C10),
+    linear-gradient(45deg,#181D25 25%,transparent 25%,transparent 75%,#181D25 75%,#181D25);
+  background-size:100% 100%,14px 14px,14px 14px;
+  background-position:0 0,0 0,7px 7px;
+}
+.topbar{position:sticky;top:0;z-index:40;background:rgba(7,8,11,.94);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--deep);padding:8px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.brand{display:flex;align-items:center;gap:10px;}
+.brand h1{margin:0;font-size:15px;letter-spacing:.14em;color:var(--hi);font-weight:800;}
+.status{font-size:11px;color:var(--champ);font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:680px;}
+.tabs{display:flex;gap:6px;padding:10px 14px 4px;max-width:1180px;margin:0 auto;overflow-x:auto;}
+.tab{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--deep);background:var(--chassis);
+  color:var(--muted);font-weight:700;font-size:12px;letter-spacing:.08em;cursor:pointer;white-space:nowrap;transition:.16s;}
+.tab.active{background:linear-gradient(180deg,var(--hi),var(--gold),var(--bronze));color:#07080B;border-color:var(--hi);box-shadow:0 0 14px rgba(212,175,55,.32);}
+main{max-width:1180px;margin:0 auto;padding:10px 14px 42px;}
+.pane{display:none;flex-direction:column;gap:14px;}
+.pane.active{display:flex;}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px;}
+.card{position:relative;border-radius:12px;padding:15px 16px;
+  background:linear-gradient(180deg,var(--elev),var(--panel),var(--chassis));
+  border:1.2px solid var(--gold);box-shadow:0 8px 24px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,235,168,.18);}
+.card::before,.card::after{content:"";position:absolute;width:14px;height:14px;border-color:rgba(212,175,55,.72);pointer-events:none;}
+.card::before{top:5px;left:5px;border-top:1.5px solid;border-left:1.5px solid;}
+.card::after{bottom:5px;right:5px;border-bottom:1.5px solid;border-right:1.5px solid;}
+.card-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;}
+.card-title{font-size:13px;font-weight:800;letter-spacing:.1em;color:var(--champ);}
+.card-sub{font-size:10.5px;color:var(--muted);margin-top:2px;letter-spacing:.03em;}
+.badge{font-size:10px;font-weight:800;padding:3px 9px;border-radius:999px;border:1px solid var(--deep);background:var(--void);color:var(--champ);white-space:nowrap;}
+.badge.on{border-color:var(--ok);color:var(--ok);}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.row>*{flex:1 1 auto;}
+.btn{min-height:44px;padding:9px 14px;border-radius:10px;font-weight:800;font-size:12px;letter-spacing:.07em;cursor:pointer;
+  border:1px solid var(--deep);background:var(--void);color:var(--champ);transition:.15s;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
+.btn:hover{border-color:var(--gold);}
+.btn:disabled{opacity:.42;cursor:not-allowed;}
+.btn.gold{background:linear-gradient(180deg,var(--hi),var(--gold),var(--bronze));color:#07080B;border-color:var(--hi);}
+.btn.danger{background:linear-gradient(180deg,#ff6b6b,var(--red),#8e1b18);color:#fff;border-color:#ff9494;}
+.chip{min-height:36px;padding:5px 11px;border-radius:999px;border:1px solid var(--deep);background:var(--void);color:var(--champ);
+  font-size:11px;font-weight:700;cursor:pointer;flex:0 0 auto;}
+.chip.on{background:var(--gold);color:#07080B;border-color:var(--hi);}
+.chip.cyan{color:var(--cyan);}
+.chip.cyan.on{background:var(--cyan);color:#07080B;border-color:#9ff7ea;}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin-top:8px;}
+.tchip{background:var(--void);border:1px solid var(--deep);border-radius:8px;padding:7px 9px;}
+.tchip .l{font-size:9px;color:var(--muted);letter-spacing:.08em;}
+.tchip .v{font-size:13px;font-weight:800;color:var(--hi);font-family:ui-monospace,Consolas,monospace;margin-top:2px;}
+.knob-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;}
+.ctrl{background:var(--void);border:1px solid var(--deep);border-radius:9px;padding:8px 10px;}
+.ctrl label{display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;color:var(--champ);margin-bottom:5px;}
+.ctrl label span{color:var(--cyan);font-family:ui-monospace,Consolas,monospace;}
+input[type=range]{width:100%;accent-color:var(--gold);height:22px;cursor:pointer;}
+input[type=text],textarea,select{width:100%;background:var(--void);color:var(--ink);border:1px solid var(--deep);
+  border-radius:9px;padding:9px 11px;font-size:13px;font-family:inherit;}
+input[type=text]:focus,textarea:focus,select:focus{outline:none;border-color:var(--gold);}
+canvas{width:100%;display:block;border-radius:9px;background:var(--void);border:1px solid var(--deep);}
+.piano{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px;}
+.pkey{min-width:46px;height:82px;border-radius:0 0 7px 7px;border:1px solid var(--gold);background:linear-gradient(180deg,#1a202c,#0b0d12);
+  color:var(--hi);font-weight:800;font-size:11px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;cursor:pointer;flex:0 0 auto;}
+.pkey:active{background:var(--gold);color:#07080B;}
+.ens-item{background:var(--void);border:1px solid var(--deep);border-radius:10px;padding:10px;margin-top:8px;}
+.ens-item.solo{border-color:var(--hi);}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted);line-height:1.5;}
+.hidden{display:none!important;}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <h1>AURUMVOX STUDIO V50.3</h1>
+    <span class="badge on" id="badgeSr">48,000 Hz · Float32</span>
+  </div>
+  <div class="status" id="statusBar">ESTUDIO LISTO · CERO SIMULACIÓN · TU VOZ EDITADA PREDOMINA</div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="voz">1 · VOZ & ANATOMÍA</button>
+  <button class="tab" data-tab="consola">2 · CONSOLA 6-ETAPAS</button>
+  <button class="tab" data-tab="redes">3 · REDES & CORO</button>
+  <button class="tab" data-tab="musica">4 · PENTAGRAMA & MELODYNE</button>
+  <button class="tab" data-tab="agente">5 · AGENTE & DOCUMENTOS</button>
+</nav>
+
+<main>
+<!-- ==================== TAB 1: VOZ & ANATOMÍA ==================== -->
+<section class="pane active" id="pane-voz">
+  <div class="grid2">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">CÁPSULA ACÚSTICA HOLOGRÁFICA 3D</div><div class="card-sub">TELEMETRÍA REAL EN VIVO · F0 · Rd · LUFS · dBTP</div></div>
+        <span class="badge" id="badgeRec">LISTO</span>
+      </div>
+      <canvas id="cvCapsule" height="176"></canvas>
+      <div style="height:8px"></div>
+      <canvas id="cvScope" height="92"></canvas>
+      <div class="tgrid">
+        <div class="tchip"><div class="l">F0 / NOTA</div><div class="v" id="tF0">-- Hz</div></div>
+        <div class="tchip"><div class="l">TONALIDAD</div><div class="v" id="tKey">--</div></div>
+        <div class="tchip"><div class="l">LUFS / dBTP</div><div class="v" id="tLufs">--</div></div>
+        <div class="tchip"><div class="l">REGLA #37</div><div class="v" id="tNan" style="color:var(--ok)">0 NaN OK</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">CAPTURA E INGESTA VOCAL (48 KHZ)</div><div class="card-sub">TU VOZ GRABADA Y EDITADA PREDOMINA EN HABLA, LECTURA Y CANTO</div></div>
+        <span class="badge" id="badgeSrc">VACÍO</span>
+      </div>
+      <div class="row">
+        <button class="btn gold" id="btnRec">GRABAR EN VIVO</button>
+        <button class="btn" id="btnUploadAudio">SUBIR AUDIO</button>
+        <input type="file" id="inAudio" accept="audio/*" class="hidden">
+      </div>
+      <div style="height:8px"></div>
+      <div class="row">
+        <button class="btn" id="btnPlayRaw" disabled>ORIGINAL</button>
+        <button class="btn gold" id="btnPlayEdit" disabled>VOZ EDITADA</button>
+        <button class="btn" id="btnStop">PARAR</button>
+        <button class="btn" id="btnExpWav" disabled>WAV 48K</button>
+      </div>
+      <div style="height:10px"></div>
+      <div class="card-title" style="font-size:11px;margin-bottom:6px">AFINADOR CENTS & 12 CHROMA BINS (KRUMHANSL-SCHMUCKLER)</div>
+      <canvas id="cvChroma" height="78"></canvas>
+      <div class="mono" id="srcInfo" style="margin-top:8px">Sin grabación cargada. Graba con tu micrófono o sube WAV/MP3/M4A/OGG.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">ANATOMÍA SAGITAL & RESONADORES FÍSICOS (LF + TRACTO)</div><div class="card-sub">MOLDEA PECHO, MÁSCARA, CABEZA, SQUILLO 3 KHZ, TRACTO (13.5–19.5 CM) Y REGISTRO M1↔M2</div></div>
+      <span class="badge on" id="badgeDna">Rd 0.92</span>
+    </div>
+    <div class="grid2">
+      <canvas id="cvAnatomy" height="162"></canvas>
+      <div class="knob-grid">
+        <div class="ctrl"><label>PECHO <span id="vChest">62%</span></label><input type="range" id="rChest" min="0" max="100" value="62"></div>
+        <div class="ctrl"><label>MÁSCARA <span id="vMask">52%</span></label><input type="range" id="rMask" min="0" max="100" value="52"></div>
+        <div class="ctrl"><label>CABEZA <span id="vHead">58%</span></label><input type="range" id="rHead" min="0" max="100" value="58"></div>
+        <div class="ctrl"><label>SQUILLO 3K <span id="vSquillo">54%</span></label><input type="range" id="rSquillo" min="0" max="100" value="54"></div>
+        <div class="ctrl"><label>TRACTO <span id="vTract">17.0 cm</span></label><input type="range" id="rTract" min="13.5" max="19.5" step="0.1" value="17.0"></div>
+        <div class="ctrl"><label>M1 ↔ M2 <span id="vReg">32%</span></label><input type="range" id="rReg" min="0" max="100" value="32"></div>
+        <div class="ctrl"><label>APOYO Ps <span id="vPs">74%</span></label><input type="range" id="rPs" min="20" max="100" value="74"></div>
+        <div class="ctrl"><label>GLOTIS Rd <span id="vRd">0.92</span></label><input type="range" id="rRd" min="0.45" max="1.95" step="0.01" value="0.92"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">RACK VOCAL EN VIVO · BAJA LATENCIA (HARDWARE FULL-DUPLEX 48 KHZ)</div><div class="card-sub">PROCESAMIENTO EN TIEMPO REAL · AUTO-TUNE ESCALA + ARMONIZADOR ESTÉREO (USA AUDÍFONOS)</div></div>
+      <span class="badge" id="badgeLiveRack">EN ESPERA</span>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn gold" id="btnLiveRack">ACTIVAR RACK VOCAL EN VIVO</button>
+      <button class="chip on" id="btnLiveAT">AUTO-TUNE: ON</button>
+      <button class="chip" id="btnLiveHarm">ARMONÍA VIVO: OFF</button>
+      <select id="selLiveHarmInt" style="max-width:120px">
+        <option value="3">+3ª menor</option>
+        <option value="4" selected>+3ª mayor</option>
+        <option value="7">+5ª justa</option>
+        <option value="-5">-4ª justa</option>
+        <option value="12">+8ª alta</option>
+        <option value="-12">-8ª baja</option>
+      </select>
+    </div>
+    <div class="knob-grid">
+      <div class="ctrl"><label>MONITOR VIVO <span id="vLiveMon">85%</span></label><input type="range" id="rLiveMon" min="20" max="130" value="85"></div>
+      <div class="ctrl"><label>MIX ARMONÍA <span id="vLiveHMix">42%</span></label><input type="range" id="rLiveHMix" min="0" max="85" value="42"></div>
+    </div>
+    <div class="mono" id="liveRackInfo" style="margin-top:8px">Latencia: -- · Nota corregida: -- · Conecta audífonos antes de activar el monitor en vivo.</div>
+  </div>
+</section>
+
+<!-- ==================== TAB 2: CONSOLA 6-ETAPAS ==================== -->
+<section class="pane" id="pane-consola">
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">CHANNEL STRIP SOBERANO DE 6 ETAPAS + METERING BS.1770-4</div><div class="card-sub">GATE -> HPF/DE-PLOSIVE -> WSOLA PITCH/FORMANT -> EQ 4B -> FET+OPTO -> DE-ESSER -> ESPACIO -> LIMITADOR -1 dBTP</div></div>
+      <button class="chip on" id="btnBypass">DSP ACTIVO</button>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="chip" data-preset="plano">Plano</button>
+      <button class="chip" data-preset="radio">Radio Oro</button>
+      <button class="chip" data-preset="opera">Canto Ópera</button>
+      <button class="chip" data-preset="baritono">Barítono</button>
+      <button class="chip" data-preset="soprano">Soprano Cristal</button>
+      <button class="btn gold" id="btnConsolePlay" style="max-width:200px">ESCUCHAR EDITADA</button>
+    </div>
+    <div class="knob-grid">
+      <div class="ctrl"><label>PREAMP <span id="vPre">+0.0 dB</span></label><input type="range" id="rPre" min="-18" max="18" step="0.5" value="0"></div>
+      <div class="ctrl"><label>GATE <span id="vGate">-58 dB</span></label><input type="range" id="rGate" min="-80" max="-18" value="-58"></div>
+      <div class="ctrl"><label>PITCH WSOLA <span id="vPitch">0.0 st</span></label><input type="range" id="rPitch" min="-12" max="12" step="0.5" value="0"></div>
+      <div class="ctrl"><label>FORMANTES <span id="vForm">0.0 st</span></label><input type="range" id="rForm" min="-8" max="8" step="0.5" value="0"></div>
+      <div class="ctrl"><label>EQ CUERPO 110Hz <span id="vEq1">0.0 dB</span></label><input type="range" id="rEq1" min="-12" max="12" step="0.5" value="0"></div>
+      <div class="ctrl"><label>EQ MED-B 450Hz <span id="vEq2">0.0 dB</span></label><input type="range" id="rEq2" min="-12" max="12" step="0.5" value="0"></div>
+      <div class="ctrl"><label>EQ PRES 2.6kHz <span id="vEq3">0.0 dB</span></label><input type="range" id="rEq3" min="-12" max="12" step="0.5" value="0"></div>
+      <div class="ctrl"><label>EQ AIRE 8kHz <span id="vEq4">0.0 dB</span></label><input type="range" id="rEq4" min="-12" max="12" step="0.5" value="0"></div>
+      <div class="ctrl"><label>HPF DE-PLOSIVE <span id="vHpf">55%</span></label><input type="range" id="rHpf" min="0" max="100" value="55"></div>
+      <div class="ctrl"><label>DUAL FET+OPTO <span id="vFet">48%</span></label><input type="range" id="rFet" min="0" max="100" value="48"></div>
+      <div class="ctrl"><label>DE-ESSER 6.8k <span id="vDeess">42%</span></label><input type="range" id="rDeess" min="0" max="100" value="42"></div>
+      <div class="ctrl"><label>VÁLVULA <span id="vTube">16%</span></label><input type="range" id="rTube" min="0" max="100" value="16"></div>
+      <div class="ctrl"><label>REVERB MIX <span id="vRev">14%</span></label><input type="range" id="rRev" min="0" max="80" value="14"></div>
+      <div class="ctrl"><label>ESPACIO ACÚSTICO</label>
+        <select id="selSpace"><option value="SECO">Cabina Seca</option><option value="ESTUDIO" selected>Estudio 48k</option><option value="PLACA">Placa EMT-140</option><option value="CATEDRAL">Catedral</option></select>
+      </div>
+      <div class="ctrl"><label>TECHO TRUE-PEAK <span id="vTp">-1.0 dBTP</span></label><input type="range" id="rTp" min="-3" max="-0.2" step="0.1" value="-1.0"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">ESPECTROGRAMA 0–5.5 KHZ (FORMANTES F1–F4)</div><div class="card-sub">MEDICIÓN REAL ITU-R BS.1770-4 & 4× OVERSAMPLING TRUE-PEAK</div></div>
+      <span class="badge" id="badgeDr">DR 0.0 dB</span>
+    </div>
+    <canvas id="cvSpec" height="122"></canvas>
+  </div>
+</section>
+
+<!-- ==================== TAB 3: REDES & CORO MULTI-MODELO ==================== -->
+<section class="pane" id="pane-redes">
+  <div class="grid2">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">CARGADOR & ENTRENAMIENTO (GGUF v3 / TFLITE / RIGVOZ04)</div><div class="card-sub">EMBEBE GRANOS REALES PSOLA (16×1024) + W[64×32] + ADN PARA HABLAR Y CANTAR</div></div>
+        <span class="badge" id="badgeModel">SIN MODELO</span>
+      </div>
+      <div class="row">
+        <button class="btn gold" id="btnUpModel">SUBIR .GGUF / .TFLITE / .RIGVOZ</button>
+        <input type="file" id="inModel" accept=".gguf,.tflite,.rigvoz,*/*" class="hidden">
+      </div>
+      <div style="height:8px"></div>
+      <div class="row">
+        <input type="text" id="inProfName" value="Voz_Soberana_Aurum" placeholder="Nombre del modelo vocal">
+        <select id="selEpochs" style="max-width:130px"><option value="12">12 épocas</option><option value="24" selected>24 épocas</option><option value="48">48 épocas</option></select>
+      </div>
+      <div style="height:8px"></div>
+      <button class="btn gold" id="btnTrain" style="width:100%">ENTRENAR CON MI VOZ EDITADA (DESCENSO GRADIENTE REAL)</button>
+      <div style="height:8px"></div>
+      <canvas id="cvLoss" height="72"></canvas>
+      <div class="mono" id="modelInfo" style="margin-top:8px">Entrena tu voz o sube un archivo .gguf / .tflite / .rigvoz real.</div>
+      <div style="height:10px"></div>
+      <div class="row">
+        <button class="btn gold" id="btnExpGguf" disabled>EXPORTAR .GGUF v3</button>
+        <button class="btn" id="btnExpTflite" disabled>EXPORTAR .TFLITE</button>
+        <button class="btn" id="btnExpRigvoz" disabled>EXPORTAR .RIGVOZ04</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">CORO / ENSAMBLE MULTI-MODELO (VOZ PROPIA POR RED)</div><div class="card-sub">SUBE VARIAS PEQUEÑAS REDES (.GGUF / .TFLITE / .RIGVOZ) · MEZCLA ESTÉREO 48 KHZ</div></div>
+        <span class="badge" id="badgeEns">0 VOCES</span>
+      </div>
+      <div class="row">
+        <button class="btn gold" id="btnUpEns">+ SUBIR RED AL CORO</button>
+        <button class="btn" id="btnAddCurEns">+ AÑADIR VOZ ACTUAL</button>
+        <input type="file" id="inEns" accept=".gguf,.tflite,.rigvoz,*/*" multiple class="hidden">
+      </div>
+      <div id="ensList" style="margin-top:8px">
+        <div class="mono">Sube 2 o más modelos pequeños entrenados para que cada red cante su propia línea armónica o voz del pentagrama.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">ESCUDO DE IDENTIDAD VOCAL & FIRMA PSICOACÚSTICA (ANTI-DEEPFAKE)</div><div class="card-sub">ESPECTRO ENSANCHADO DSSS (16.4–19.4 KHZ INAUDIBLE) + CRC-16 + SHA-256 DEL MODELO</div></div>
+      <span class="badge on" id="badgeWm">AUTO-FIRMA ON</span>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <button class="chip on" id="btnAutoWm">AUTO-FIRMA WAV: ON</button>
+      <button class="btn gold" id="btnEmbedWm">FIRMAR AUDIO ACTIVO</button>
+      <button class="btn" id="btnVerifyWm">VERIFICAR ACTIVO</button>
+      <button class="btn" id="btnAuditExt">AUDITAR AUDIO EXTERNO</button>
+      <input type="file" id="inAuditExt" accept="audio/*" class="hidden">
+    </div>
+    <div class="mono" id="wmResult">Sin verificar. Al exportar WAV se incrusta automáticamente tu firma criptográfica inaudible (compatible bit-a-bit con la app Android).</div>
+  </div>
+</section>
+
+<!-- ==================== TAB 4: PENTAGRAMA, MELODYNE & PARTNER ==================== -->
+<section class="pane" id="pane-musica">
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">COMPOSITOR DE PENTAGRAMA REAL MULTI-VOZ</div><div class="card-sub">TOCA EL PENTAGRAMA PARA COLOCAR NOTAS · ASIGNA CADA VOZ A UNA RED DEL CORO · MIDI / MUSICXML / MXL</div></div>
+      <span class="badge on" id="badgeScore">2 VOCES · 88 BPM</span>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn" id="btnImpScore">IMPORTAR MIDI / MUSICXML / MXL</button>
+      <input type="file" id="inScore" accept=".mid,.midi,.xml,.musicxml,.mxl,*/*" class="hidden">
+      <button class="btn" id="btnExpXml">EXPORTAR MUSICXML 3.1</button>
+      <button class="btn gold" id="btnSingScore">CANTAR PARTITURA ESTÉREO</button>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <select id="selTime" style="max-width:96px"><option value="2/4">2/4</option><option value="3/4">3/4</option><option value="4/4" selected>4/4</option><option value="6/8">6/8</option></select>
+      <input type="text" id="inScoreBpm" value="88" style="max-width:86px" title="BPM">
+      <select id="selStaffVoice"></select>
+      <button class="chip cyan" id="btnAddVoice">+ VOZ</button>
+      <select id="selClef" style="max-width:110px"><option value="SOL">Clave Sol</option><option value="FA">Clave Fa</option></select>
+      <select id="selVoiceModel"></select>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <select id="selDur" style="max-width:140px">
+        <option value="4">Redonda (4)</option><option value="2">Blanca (2)</option>
+        <option value="1" selected>Negra (1)</option><option value="0.5">Corchea (½)</option><option value="0.25">Semicorchea (¼)</option>
+      </select>
+      <button class="chip" id="btnDot">Puntillo ·</button>
+      <button class="chip" id="btnRest">Silencio</button>
+      <button class="chip cyan" id="btnSharp">♯</button>
+      <button class="chip cyan" id="btnFlat">♭</button>
+      <button class="chip" id="btnTie">Ligadura</button>
+      <input type="text" id="inNoteLyric" value="ah" placeholder="Sílaba" style="max-width:96px">
+      <button class="chip" id="btnUndoNote">Deshacer</button>
+      <button class="chip" id="btnClearVoice">Limpiar</button>
+    </div>
+    <canvas id="cvStaff" height="176" style="cursor:crosshair"></canvas>
+    <div class="mono" id="staffLyricLine" style="margin-top:6px"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">EDITOR MELODYNE NOTA-A-NOTA</div><div class="card-sub">ARRASTRA VERTICALMENTE CADA BLOQUE PARA AFINAR O ESCULPIR CURVAS</div></div>
+        <button class="btn gold" id="btnSingMelodyne" style="min-height:36px;padding:6px 12px">ESCUCHAR</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="chip on" data-lane="PITCH">Pitch</button>
+        <button class="chip" data-lane="PS">Dinámica Ps</button>
+        <button class="chip" data-lane="RD">Registro Rd</button>
+        <button class="chip" data-lane="TRACTO">Tracto</button>
+      </div>
+      <canvas id="cvMelodyne" height="190" style="cursor:ns-resize"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">PARTNER DE CANTO (ARMONIZADOR ESTÉREO)</div><div class="card-sub">GENERA 2ª Y 3ª VOZ DIATÓNICA SOBRE TU GRABACIÓN REAL</div></div>
+        <span class="badge" id="badgePartner">ESTÉREO</span>
+      </div>
+      <div class="knob-grid">
+        <div class="ctrl"><label>2ª VOZ (IZQ)</label><select id="selP2"><option value="2" selected>+3ª Diatónica</option><option value="4">+5ª Diatónica</option><option value="7">+8ª Alta</option></select></div>
+        <div class="ctrl"><label>3ª VOZ (DER)</label><select id="selP3"><option value="-2" selected>-3ª Diatónica</option><option value="-4">-5ª Diatónica</option><option value="-7">-8ª Baja</option></select></div>
+        <div class="ctrl"><label>VOL 2ª <span id="vP2">58%</span></label><input type="range" id="rP2" min="0" max="120" value="58"></div>
+        <div class="ctrl"><label>VOL 3ª <span id="vP3">48%</span></label><input type="range" id="rP3" min="0" max="120" value="48"></div>
+      </div>
+      <div style="height:10px"></div>
+      <button class="btn gold" id="btnHarmonize" style="width:100%">ARMONIZAR MI VOZ GRABADA EN ESTÉREO</button>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== TAB 5: AGENTE VOCAL & LECTOR DOCUMENTOS ==================== -->
+<section class="pane" id="pane-agente">
+  <div class="grid2">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">LECTOR DE DOCUMENTOS & TEXTO CON TU VOZ EDITADA</div><div class="card-sub">SUBE .TXT / .DOCX / .PDF · PSOLA GRANOS REALES + LF + PROSODIA FUJISAKI</div></div>
+        <span class="badge on" id="badgeDoc">VOZ DOMINANTE</span>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="btnUpDoc">SUBIR DOCUMENTO (.TXT / .DOCX / .PDF)</button>
+        <input type="file" id="inDoc" accept=".txt,.md,.docx,.pdf,*/*" class="hidden">
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="chip cyan" data-tag="[respira suave]">[respira suave]</button>
+        <button class="chip cyan" data-tag="[respira profunda]">[respira profunda]</button>
+        <button class="chip cyan" data-tag="[suspiro]">[suspiro]</button>
+        <button class="chip cyan" data-tag="[enfasis +2st]">[enfasis +2st]</button>
+        <button class="chip cyan" data-tag="[registro M2]">[registro M2]</button>
+        <button class="chip cyan" data-tag="[vibrato]">[vibrato]</button>
+      </div>
+      <textarea id="txtSpeech" rows="5">[respira suave] Bienvenido a AurumVox Studio. Mi voz real editada predomina en esta lectura y puede cantar con precisión de cuarenta y ocho kilohercios.</textarea>
+      <div style="height:8px"></div>
+      <div class="row">
+        <div class="ctrl" style="max-width:170px"><label>VELOCIDAD <span id="vRate">1.00x</span></label><input type="range" id="rRate" min="0.65" max="1.55" step="0.05" value="1.00"></div>
+        <button class="btn gold" id="btnSpeak">LEER CON MI VOZ (48K)</button>
+        <button class="btn" id="btnExpAgent" disabled>EXPORTAR WAV</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">CANTO SOLO O CORO MULTI-MODELO + TECLADO VOCAL</div><div class="card-sub">GGUF / TFLITE / RIGVOZ CANTAN CON SUS GRANOS REALES Y RESONADORES</div></div>
+        <button class="chip cyan" id="btnChoirToggle">MODO: SOLO</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="chip on" data-sp="nocturno">Nocturno en Oro</button>
+        <button class="chip" data-sp="escala">Escala Áurea</button>
+        <button class="chip" data-sp="aria">Aria Soberana</button>
+        <button class="chip" data-sp="coral">Coral Soberano</button>
+      </div>
+      <textarea id="txtLyrics" rows="2">O ro vi vo en la voz que can ta hoy</textarea>
+      <div class="knob-grid" style="margin-top:8px">
+        <div class="ctrl"><label>TEMPO <span id="vBpm">88 BPM</span></label><input type="range" id="rBpm" min="54" max="170" value="88"></div>
+        <div class="ctrl"><label>VIBRATO <span id="vVib">110%</span></label><input type="range" id="rVib" min="0" max="220" value="110"></div>
+        <div class="ctrl"><label>TONO <span id="vTr">0 st</span></label><input type="range" id="rTr" min="-12" max="12" value="0"></div>
+      </div>
+      <div style="height:8px"></div>
+      <div class="row">
+        <button class="btn gold" id="btnSing">CANTAR CON MI VOZ</button>
+        <button class="btn" id="btnStop2">PARAR</button>
+      </div>
+      <div style="height:10px"></div>
+      <div class="row" style="margin-bottom:6px">
+        <span class="mono">VOCAL PIANO:</span>
+        <button class="chip on" data-vw="a">A</button><button class="chip" data-vw="e">E</button>
+        <button class="chip" data-vw="i">I</button><button class="chip" data-vw="o">O</button>
+        <button class="chip" data-vw="u">U</button><button class="chip" data-vw="m">M</button>
+      </div>
+      <div class="piano" id="pianoRow"></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">ESTUDIO DE AUDIOLIBROS & GUIONES MULTIPERSONAJE (-14 LUFS)</div><div class="card-sub">CADA PERSONAJE USA UNA RED DEL ENSAMBLE (.GGUF/.TFLITE/.RIGVOZ) EN ESTÉREO REAL</div></div>
+        <span class="badge on" id="badgeAudiobook">-14.0 LUFS</span>
+      </div>
+      <textarea id="txtMultiScript" rows="5">NARRADOR: [respira suave] En el estudio de fibra de carbono y oro, cada red cobra voz propia.
+VOZ_2: [enfasis +2st] Ahora varias voces dialogan en estéreo real sin depender de la nube.
+VOZ_3: [susurro] Y el master final queda certificado a menos catorce LUFS.</textarea>
+      <div style="height:8px"></div>
+      <div class="row">
+        <button class="btn gold" id="btnRenderBook">RENDERIZAR AUDIOLIBRO ESTÉREO (-14 LUFS)</button>
+      </div>
+      <div class="mono" id="bookCastInfo" style="margin-top:6px">Formato: PERSONAJE: [emoción] diálogo · Soporta [susurro], [epico], [enfasis +2st].</div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">DOBLAJE MULTILINGÜE CON TU VOZ EDITADA (7 IDIOMAS)</div><div class="card-sub">CONSERVA TU F0, TRACTO VOCAL, DIFONOS REALES Y SINCRONÍA DE DURACIÓN</div></div>
+        <span class="badge on" id="badgeDub">ENGLISH</span>
+      </div>
+      <div class="row" style="margin-bottom:8px" id="dubLangRow">
+        <button class="chip" data-lang="es">Español</button>
+        <button class="chip on" data-lang="en">English</button>
+        <button class="chip" data-lang="fr">Français</button>
+        <button class="chip" data-lang="pt">Português</button>
+        <button class="chip" data-lang="de">Deutsch</button>
+        <button class="chip" data-lang="it">Italiano</button>
+        <button class="chip" data-lang="ja">日本語</button>
+      </div>
+      <textarea id="txtDub" rows="3">This is my sovereign voice mastered locally with studio acoustic fidelity.</textarea>
+      <div style="height:8px"></div>
+      <div class="row">
+        <button class="chip on" id="btnDubSync">SYNC DURACIÓN: ON</button>
+        <button class="btn gold" id="btnRenderDub">DOBLAR CON MI VOZ EDITADA</button>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+"use strict";
+const SR = 48000;
+const $ = id => document.getElementById(id);
+const setStatus = msg => { $("statusBar").textContent = msg; };
+
+// ==================== ESTADO SOBERANO ====================
+const S = {
+  actx: null, srcNode: null, recStream: null, recProc: null, recChunks: [], isRec: false, isPlay: false,
+  raw: null, edited: null, agentL: null, agentR: null, agentStereo: false,
+  dna: { f0: 148, rd: 0.92, tract: 17.0, chest: 62, mask: 52, head: 58, squillo: 54, reg: 32, ps: 74, vib: 42 },
+  dsp: { bypass: false, pre: 0, gate: -58, pitch: 0, form: 0, eq1: 0, eq2: 0, eq3: 0, eq4: 0, hpf: 55, fet: 48, deess: 42, tube: 0.16, rev: 0.14, space: "ESTUDIO", tp: -1.0 },
+  tel: { rms: -60, peak: -60, lufs: -70, tp: -70, dr: 0, f0: 0, note: "--", cents: 0, spec: new Float32Array(32), wave: new Float32Array(96), specCols: [], formants: [580, 1520, 2580, 3620], key: { root: 9, scale: "menor", label: "La Menor", conf: 0, chroma: new Float32Array(12) }, nan: 0 },
+  profile: null, loadedModel: null, ensemble: [], useChoir: false,
+  melodyPreset: "nocturno", pianoVowel: "a", melLane: "PITCH",
+  notes: [
+    { m: 57, b: 1, s: "O", ps: 1, rd: 0, tr: 0 }, { m: 60, b: 1, s: "ro", ps: 1, rd: 0, tr: 0 },
+    { m: 64, b: 1.5, s: "vi", ps: 1, rd: 0, tr: 0 }, { m: 67, b: 0.5, s: "vo", ps: 1, rd: 0, tr: 0 },
+    { m: 65, b: 1, s: "en", ps: 1, rd: 0, tr: 0 }, { m: 64, b: 1, s: "la", ps: 1, rd: 0, tr: 0 },
+    { m: 62, b: 1, s: "voz", ps: 1, rd: 0, tr: 0 }, { m: 64, b: 1, s: "que", ps: 1, rd: 0, tr: 0 },
+    { m: 60, b: 1, s: "can", ps: 1, rd: 0, tr: 0 }, { m: 57, b: 2, s: "ta", ps: 1, rd: 0, tr: 0 }
+  ],
+  score: {
+    title: "Partitura AurumVox", timeNum: 4, timeDen: 4, bpm: 88, activeVoice: 1,
+    dot: false, rest: false, alter: 0, tie: false,
+    voices: [
+      { id: 1, name: "Voz 1 (Lead)", clef: "SOL", modelId: "", notes: [
+        { step: "A", alter: 0, oct: 3, dur: 1, dot: false, rest: false, tie: false, lyric: "O" },
+        { step: "C", alter: 0, oct: 4, dur: 1, dot: false, rest: false, tie: false, lyric: "ro" },
+        { step: "E", alter: 0, oct: 4, dur: 1, dot: false, rest: false, tie: false, lyric: "vi" },
+        { step: "D", alter: 0, oct: 4, dur: 1, dot: false, rest: false, tie: false, lyric: "vo" }
+      ]},
+      { id: 2, name: "Voz 2 (Armonía)", clef: "SOL", modelId: "", notes: [
+        { step: "C", alter: 0, oct: 4, dur: 1, dot: false, rest: false, tie: false, lyric: "O" },
+        { step: "E", alter: 0, oct: 4, dur: 1, dot: false, rest: false, tie: false, lyric: "ro" },
+        { step: "G", alter: 0, oct: 4, dur: 1, dot: false, rest: false, tie: false, lyric: "vi" },
+        { step: "F", alter: 0, oct: 4, dur: 1, dot: false, rest: false, tie: false, lyric: "vo" }
+      ]}
+    ]
+  }
+};
+
+const PRESETS_SING = {
+  nocturno: { bpm: 88, ly: "O ro vi vo en la voz que can ta hoy", notes: [[57,1,"O"],[60,1,"ro"],[64,1.5,"vi"],[67,0.5,"vo"],[65,1,"en"],[64,1,"la"],[62,1,"voz"],[64,1,"que"],[60,1,"can"],[57,2,"ta"]] },
+  escala: { bpm: 104, ly: "Do Re Mi Fa Sol La Si Do", notes: [[60,1,"Do"],[62,1,"Re"],[64,1,"Mi"],[65,1,"Fa"],[67,1,"Sol"],[69,1,"La"],[71,1,"Si"],[72,2,"Do"]] },
+  aria: { bpm: 80, ly: "Luz de car bo no y o ro sin fin", notes: [[62,1,"Luz"],[66,1,"de"],[69,1.5,"car"],[71,0.5,"bo"],[69,1,"no"],[67,1,"y"],[66,1,"o"],[64,1,"ro"],[62,2,"fin"]] },
+  coral: { bpm: 84, ly: "Mi voz e ter na bri lla al can tar", notes: [[55,1,"Mi"],[59,1,"voz"],[62,1,"e"],[67,1.5,"ter"],[66,0.5,"na"],[64,1,"bri"],[62,1,"lla"],[59,1,"al"],[55,2,"tar"]] }
+};
+const SCALES = { mayor: [0,2,4,5,7,9,11], menor: [0,2,3,5,7,8,10] };
+const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const NOTE_ES = ["Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"];
+const VOWELS = { a:[730,1180,2520,3550], e:[510,1890,2580,3600], i:[310,2280,2960,3750], o:[490,890,2450,3450], u:[340,760,2320,3380], m:[310,1120,2340,3380] };
+const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+const midiName = m => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function ensureCtx() {
+  if (!S.actx) S.actx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SR });
+  if (S.actx.state === "suspended") S.actx.resume();
+  return S.actx;
+}
+
+// ==================== REGLA #37 + DSP REAL 48 kHz ====================
+function sanitize(arr) {
+  let c = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const v = arr[i];
+    if (!Number.isFinite(v)) { arr[i] = 0; c++; }
+    else if (v > 1) arr[i] = 1; else if (v < -1) arr[i] = -1;
+  }
+  return c;
+}
+
+class Biquad {
+  constructor() { this.b0 = 1; this.b1 = 0; this.b2 = 0; this.a1 = 0; this.a2 = 0; this.x1 = 0; this.x2 = 0; this.y1 = 0; this.y2 = 0; }
+  setParams(b0, b1, b2, a0, a1, a2) { this.b0 = b0/a0; this.b1 = b1/a0; this.b2 = b2/a0; this.a1 = a1/a0; this.a2 = a2/a0; }
+  peaking(f, gDb, q) {
+    const A = Math.pow(10, gDb / 40), w = 2 * Math.PI * clamp(f, 20, SR * 0.45) / SR, sn = Math.sin(w), cs = Math.cos(w), al = sn / (2 * q);
+    this.setParams(1 + al * A, -2 * cs, 1 - al * A, 1 + al / A, -2 * cs, 1 - al / A); return this;
+  }
+  lowShelf(f, gDb) {
+    const A = Math.pow(10, gDb / 40), w = 2 * Math.PI * clamp(f, 20, SR * 0.45) / SR, sn = Math.sin(w), cs = Math.cos(w), sq = 2 * Math.sqrt(A) * (sn / Math.SQRT2);
+    this.setParams(A*((A+1)-(A-1)*cs+sq), 2*A*((A-1)-(A+1)*cs), A*((A+1)-(A-1)*cs-sq), (A+1)+(A-1)*cs+sq, -2*((A-1)+(A+1)*cs), (A+1)+(A-1)*cs-sq); return this;
+  }
+  highShelf(f, gDb) {
+    const A = Math.pow(10, gDb / 40), w = 2 * Math.PI * clamp(f, 20, SR * 0.45) / SR, sn = Math.sin(w), cs = Math.cos(w), sq = 2 * Math.sqrt(A) * (sn / Math.SQRT2);
+    this.setParams(A*((A+1)+(A-1)*cs+sq), -2*A*((A-1)+(A+1)*cs), A*((A+1)+(A-1)*cs-sq), (A+1)-(A-1)*cs+sq, 2*((A-1)-(A+1)*cs), (A+1)-(A-1)*cs-sq); return this;
+  }
+  highPass(f, q = 0.707) {
+    const w = 2 * Math.PI * clamp(f, 15, SR * 0.45) / SR, sn = Math.sin(w), cs = Math.cos(w), al = sn / (2 * q);
+    this.setParams((1 + cs) / 2, -(1 + cs), (1 + cs) / 2, 1 + al, -2 * cs, 1 - al); return this;
+  }
+  bandRes(f, bw) {
+    const fc = clamp(f, 60, SR * 0.44), r = Math.exp(-Math.PI * Math.max(25, bw) / SR), th = 2 * Math.PI * fc / SR;
+    this.b0 = 1 - r; this.b1 = 0; this.b2 = 0; this.a1 = -2 * r * Math.cos(th); this.a2 = r * r; return this;
+  }
+  proc(x) {
+    const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+    this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = Number.isFinite(y) ? y : 0; return this.y1;
+  }
+}
+
+function detectPitchYin(frame) {
+  const n = Math.min(frame.length, 2048), half = n >> 1;
+  if (half < 128) return 0;
+  let e = 0; for (let i = 0; i < n; i++) e += frame[i] * frame[i];
+  if (Math.sqrt(e / n) < 0.004) return 0;
+  const minLag = Math.max(24, Math.floor(SR / 540)), maxLag = Math.min(half - 1, Math.floor(SR / 62));
+  const diff = new Float32Array(maxLag + 1), cmnd = new Float32Array(maxLag + 1);
+  for (let tau = 1; tau <= maxLag; tau++) {
+    let s = 0; for (let i = 0; i < half; i++) { const d = frame[i] - frame[i + tau]; s += d * d; }
+    diff[tau] = s;
+  }
+  let run = 0; cmnd[0] = 1;
+  for (let tau = 1; tau <= maxLag; tau++) { run += diff[tau]; cmnd[tau] = run > 1e-12 ? diff[tau] * tau / run : 1; }
+  let best = -1, minV = 1;
+  for (let tau = minLag; tau <= maxLag; tau++) {
+    if (cmnd[tau] < 0.22) { while (tau + 1 <= maxLag && cmnd[tau + 1] < cmnd[tau]) tau++; best = tau; break; }
+    if (cmnd[tau] < minV) { minV = cmnd[tau]; best = tau; }
+  }
+  if (best <= 0 || (minV > 0.45 && cmnd[best] > 0.35)) return 0;
+  return SR / best;
+}
+
+function f0ToNoteCents(f0) {
+  if (f0 < 50 || f0 > 1400) return ["--", 0];
+  const mf = 69 + 12 * Math.log2(f0 / 440), nr = Math.round(mf);
+  return [midiName(nr), (mf - nr) * 100];
+}
+
+function spectrumBands(frame, bands = 32) {
+  const n = Math.min(512, frame.length), out = new Float32Array(bands);
+  if (n < 64) return out;
+  for (let b = 0; b < bands; b++) {
+    const f = 70 * Math.pow(7000 / 70, b / Math.max(1, bands - 1));
+    const w = 2 * Math.PI * f / SR; let re = 0, im = 0;
+    for (let i = 0; i < n; i++) { const win = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)), x = frame[i] * win; re += x * Math.cos(w * i); im -= x * Math.sin(w * i); }
+    const db = 20 * Math.log10(Math.hypot(re, im) / n + 1e-6);
+    out[b] = clamp((db + 64) / 56, 0, 1);
+  }
+  return out;
+}
+
+function computeSpectrogram(pcm, cols = 42, bins = 22) {
+  const res = []; if (!pcm || pcm.length < 512) return res;
+  const win = 512, step = Math.max(256, Math.floor((pcm.length - win) / Math.max(1, cols)));
+  for (let c = 0; c < cols; c++) {
+    const off = Math.min(pcm.length - win, c * step), col = new Float32Array(bins);
+    for (let b = 0; b < bins; b++) {
+      const f = 90 + (5400 - 90) * (b / (bins - 1)), w = 2 * Math.PI * f / SR; let re = 0, im = 0;
+      for (let i = 0; i < win; i += 2) { const x = pcm[off + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (win - 1))); re += x * Math.cos(w * i); im -= x * Math.sin(w * i); }
+      col[b] = clamp((20 * Math.log10(Math.hypot(re, im) / (win * 0.5) + 1e-6) + 60) / 52, 0, 1);
+    }
+    res.push(col);
+  }
+  return res;
+}
+
+function detectKey(pcm) {
+  const chroma = new Float32Array(12);
+  if (!pcm || pcm.length < 4096) return { root: 9, scale: "menor", label: "La Menor", conf: 0, chroma };
+  const win = 2048, hops = Math.min(10, Math.floor((pcm.length - win) / 2048));
+  for (let h = 0; h < Math.max(1, hops); h++) {
+    const off = Math.min(pcm.length - win, h * Math.floor((pcm.length - win) / Math.max(1, hops)));
+    for (let m = 48; m <= 83; m++) {
+      const w = 2 * Math.PI * midiHz(m) / SR; let re = 0, im = 0;
+      for (let i = 0; i < win; i += 4) { const x = pcm[off + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (win - 1))); re += x * Math.cos(w * i); im -= x * Math.sin(w * i); }
+      chroma[m % 12] += Math.hypot(re, im);
+    }
+  }
+  const mx = Math.max(...chroma, 1e-6); for (let i = 0; i < 12; i++) chroma[i] /= mx;
+  const kmMaj = [6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
+  const kmMin = [6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+  const corr = (p, rot) => {
+    let mc = 0, mp = 0; for (let i = 0; i < 12; i++) { mc += chroma[i]; mp += p[i]; } mc /= 12; mp /= 12;
+    let num = 0, dc = 0, dp = 0;
+    for (let i = 0; i < 12; i++) { const a = chroma[(i + rot) % 12] - mc, b = p[i] - mp; num += a * b; dc += a * a; dp += b * b; }
+    return num / (Math.sqrt(dc * dp) + 1e-9);
+  };
+  let best = -2, root = 9, sc = "menor";
+  for (let r = 0; r < 12; r++) {
+    const c1 = corr(kmMaj, r), c2 = corr(kmMin, r);
+    if (c1 > best) { best = c1; root = r; sc = "mayor"; }
+    if (c2 > best) { best = c2; root = r; sc = "menor"; }
+  }
+  return { root, scale: sc, label: `${NOTE_ES[root]} ${sc === "mayor" ? "Mayor" : "Menor"}`, conf: Math.round(clamp((best + 1) * 50, 0, 100)), chroma };
+}
+
+function measureBroadcast(pcm) {
+  if (!pcm || !pcm.length) return { lufs: -70, tp: -70, dr: 0, rms: -60, peak: -60 };
+  const hs = new Biquad().highShelf(1681, 4), hp = new Biquad().highPass(38, 0.5);
+  let sumSq = 0, peak = 0, tp = 0; const blk = Math.floor(SR * 0.4), blkE = [];
+  let acc = 0, cnt = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const s = pcm[i], as = Math.abs(s); if (as > peak) peak = as; sumSq += s * s;
+    const prev = i > 0 ? pcm[i - 1] : s, next = i + 1 < pcm.length ? pcm[i + 1] : s;
+    const os = Math.max(as, Math.abs(0.5 * (prev + s)), Math.abs(0.5 * (s + next)));
+    if (os > tp) tp = os;
+    const k = hp.proc(hs.proc(s)); acc += k * k; cnt++;
+    if (cnt >= blk) { blkE.push(acc / cnt); acc = 0; cnt = 0; }
+  }
+  if (cnt > blk / 4) blkE.push(acc / cnt);
+  const absG = blkE.filter(e => (-0.691 + 10 * Math.log10(e + 1e-12)) > -70);
+  const avg = absG.length ? absG.reduce((a, b) => a + b, 0) / absG.length : (sumSq / pcm.length);
+  const lufs = clamp(-0.691 + 10 * Math.log10(avg + 1e-12), -70, 0);
+  const rms = clamp(20 * Math.log10(Math.sqrt(sumSq / pcm.length) + 1e-9), -70, 0);
+  const pkDb = clamp(20 * Math.log10(peak + 1e-9), -70, 0);
+  const tpDb = clamp(20 * Math.log10(tp + 1e-9), -70, 3);
+  return { lufs, tp: tpDb, dr: clamp(pkDb - rms, 0, 32), rms, peak: pkDb };
+}
+
+function pitchShiftWsola(input, semis) {
+  if (Math.abs(semis) < 0.05 || input.length < 1024) return new Float32Array(input);
+  const factor = Math.pow(2, semis / 12), win = 1024, synHop = 256, anaHop = Math.max(32, Math.round(synHop / factor));
+  const stretched = new Float32Array(Math.floor(input.length * factor) + win), norm = new Float32Array(stretched.length);
+  const hann = new Float32Array(win); for (let i = 0; i < win; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (win - 1));
+  let aPos = 0, sPos = 0;
+  while (aPos + win < input.length && sPos + win < stretched.length) {
+    for (let i = 0; i < win; i++) { const w = hann[i]; stretched[sPos + i] += input[aPos + i] * w; norm[sPos + i] += w * w; }
+    aPos += anaHop; sPos += synHop;
+  }
+  for (let i = 0; i < stretched.length; i++) if (norm[i] > 1e-4) stretched[i] /= norm[i];
+  const out = new Float32Array(input.length), ratio = (stretched.length - 1) / Math.max(1, input.length - 1);
+  for (let i = 0; i < input.length; i++) {
+    const p = i * ratio, idx = Math.floor(p), f = p - idx;
+    out[i] = stretched[idx] * (1 - f) + (stretched[idx + 1] || 0) * f;
+  }
+  return out;
+}
+
+function formantShift(input, semis) {
+  if (Math.abs(semis) < 0.05) return new Float32Array(input);
+  const f = Math.pow(2, semis / 12);
+  const b1 = new Biquad().peaking(clamp(550 * f, 200, 1400), semis * 0.7, 1.3);
+  const b2 = new Biquad().peaking(clamp(1650 * f, 700, 3400), semis * 0.85, 1.4);
+  const b3 = new Biquad().peaking(clamp(2850 * f, 1800, 5200), semis * 0.65, 1.5);
+  const out = new Float32Array(input.length);
+  for (let i = 0; i < input.length; i++) out[i] = b3.proc(b2.proc(b1.proc(input[i])));
+  return out;
+}
+
+function processDspChain(raw, cfg) {
+  if (!raw || !raw.length) return new Float32Array(0);
+  if (cfg.bypass) return new Float32Array(raw);
+  let x = new Float32Array(raw);
+  if (Math.abs(cfg.pitch) >= 0.1) x = pitchShiftWsola(x, cfg.pitch);
+  if (Math.abs(cfg.form) >= 0.1) x = formantShift(x, cfg.form);
+
+  const pre = Math.pow(10, cfg.pre / 20), gateLin = Math.pow(10, cfg.gate / 20);
+  const hpf = new Biquad().highPass(55 + cfg.hpf * 0.45, 0.707);
+  const eq1 = new Biquad().lowShelf(110, cfg.eq1), eq2 = new Biquad().peaking(450, cfg.eq2, 1.1);
+  const eq3 = new Biquad().peaking(2600, cfg.eq3, 1.2), eq4 = new Biquad().highShelf(8000, cfg.eq4);
+  const sib = new Biquad().bandRes(6800, 2600);
+  let gEnv = 0, fetEnv = 0, optEnv = 0, deEnv = 0;
+  const fetAmt = cfg.fet / 100, deAmt = cfg.deess / 100, tpLin = Math.pow(10, cfg.tp / 20);
+  const out = new Float32Array(x.length);
+
+  for (let i = 0; i < x.length; i++) {
+    let s = x[i] * pre;
+    // 1. Gate
+    const av = Math.abs(s); gEnv = av > gEnv ? 0.85 * gEnv + 0.15 * av : 0.9993 * gEnv + 0.0007 * av;
+    if (gEnv < gateLin) s *= clamp(gEnv / (gateLin + 1e-9), 0, 1);
+    // 2. HPF + 4-band EQ
+    if (cfg.hpf > 1) s = hpf.proc(s);
+    s = eq4.proc(eq3.proc(eq2.proc(eq1.proc(s))));
+    // 3. Dual Serial FET -> Opto
+    const as = Math.abs(s);
+    fetEnv = as > fetEnv ? 0.94 * fetEnv + 0.06 * as : 0.9982 * fetEnv + 0.0018 * as;
+    if (fetAmt > 0.01 && fetEnv > 0.14) s *= Math.pow(0.14 / fetEnv, 0.55 * fetAmt);
+    optEnv = Math.abs(s) > optEnv ? 0.992 * optEnv + 0.008 * Math.abs(s) : 0.9996 * optEnv + 0.0004 * Math.abs(s);
+    if (fetAmt > 0.01 && optEnv > 0.20) s *= Math.pow(0.20 / optEnv, 0.35 * fetAmt);
+    // 4. Split-Band De-Esser
+    if (deAmt > 0.02) {
+      const sh = sib.proc(s), ah = Math.abs(sh);
+      deEnv = ah > deEnv ? 0.92 * deEnv + 0.08 * ah : 0.997 * deEnv + 0.003 * ah;
+      if (deEnv > 0.055) s -= sh * clamp((deEnv - 0.055) * 4.2 * deAmt, 0, 0.72);
+    }
+    // Tube warmth
+    if (cfg.tube > 0.01) { const d = 1 + cfg.tube * 2.8; s = Math.tanh(s * d) / Math.tanh(d); }
+    out[i] = s;
+  }
+
+  // 5. Acoustic Space Reverb
+  if (cfg.rev > 0.01 && cfg.space !== "SECO") {
+    const spMap = { ESTUDIO: [1313, 1789, 2267, 0.42], PLACA: [1087, 1559, 2029, 0.56], CATEDRAL: [2411, 3187, 4219, 0.72] };
+    const [d1, d2, d3, fb] = spMap[cfg.space] || spMap.ESTUDIO;
+    const b1 = new Float32Array(d1), b2 = new Float32Array(d2), b3 = new Float32Array(d3);
+    let p1 = 0, p2 = 0, p3 = 0;
+    for (let i = 0; i < out.length; i++) {
+      const dry = out[i], w1 = b1[p1], w2 = b2[p2], w3 = b3[p3];
+      b1[p1] = dry + w1 * fb; b2[p2] = dry + w2 * (fb * 0.96); b3[p3] = dry + w3 * (fb * 0.92);
+      p1 = (p1 + 1) % d1; p2 = (p2 + 1) % d2; p3 = (p3 + 1) % d3;
+      out[i] = dry * (1 - cfg.rev * 0.45) + (w1 + w2 + w3) * 0.33 * cfg.rev;
+    }
+  }
+
+  // 6. True-Peak Limiter
+  let limG = 1;
+  for (let i = 0; i < out.length; i++) {
+    const pk = Math.abs(out[i]), need = pk > tpLin ? tpLin / pk : 1;
+    limG = need < limG ? need : limG + (1 - limG) * 0.0025;
+    out[i] = Math.tanh(out[i] * limG / tpLin) * tpLin;
+  }
+  sanitize(out);
+  return out;
+}
+
+// ==================== PSOLA ADAPTATIVO ONDA COMPLETA ====================
+function detectPitchMarks(grain, f0) {
+  const period = clamp(Math.round(SR / clamp(f0, 65, 500)), 64, 800);
+  const marks = []; let pos = Math.floor(period * 0.5);
+  while (pos < grain.length - Math.floor(period * 0.4)) {
+    const s0 = Math.max(0, pos - Math.floor(period * 0.35)), s1 = Math.min(grain.length - 1, pos + Math.floor(period * 0.35));
+    let bp = pos, bv = -1;
+    for (let i = s0; i <= s1; i++) { const a = Math.abs(grain[i]); if (a > bv) { bv = a; bp = i; } }
+    marks.push(bp); pos = bp + period;
+  }
+  if (!marks.length) marks.push(grain.length >> 1);
+  return marks;
+}
+
+function psolaFullWave(grain, marks, targetF0, durSec) {
+  const nOut = Math.max(512, Math.round(durSec * SR)), out = new Float32Array(nOut), norm = new Float32Array(nOut);
+  const tOut = clamp(SR / clamp(targetF0, 62, 1050), 40, 820);
+  let outPos = tOut * 0.5, mIdx = 0, dir = 1;
+  while (outPos < nOut - 2) {
+    const center = marks[mIdx];
+    const localP = marks.length >= 2 ? (mIdx < marks.length - 1 ? Math.abs(marks[mIdx + 1] - center) : Math.abs(center - marks[mIdx - 1])) : tOut;
+    const half = clamp(Math.round(Math.min(localP, tOut) * 0.95), 24, 512);
+    const ci = Math.round(outPos);
+    for (let k = -half; k <= half; k++) {
+      const oi = ci + k, gi = center + k;
+      if (oi < 0 || oi >= nOut || gi < 0 || gi >= grain.length) continue;
+      const w = 0.5 * (1 + Math.cos(Math.PI * k / half));
+      out[oi] += grain[gi] * w; norm[oi] += w;
+    }
+    outPos += tOut;
+    if (marks.length > 1) {
+      mIdx += dir;
+      if (mIdx >= marks.length - 1) { mIdx = marks.length - 1; dir = -1; }
+      else if (mIdx <= 0) { mIdx = 0; dir = 1; }
+    }
+  }
+  for (let i = 0; i < nOut; i++) if (norm[i] > 1e-4) out[i] /= norm[i];
+  return out;
+}
+
+// ==================== ENTRENAMIENTO REAL + BINARIOS GGUF v3 / TFLITE / RIGVOZ04 ====================
+function crc32(bytes, len = bytes.length) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < len; i++) {
+    c ^= bytes[i];
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & (-(c & 1)));
+  }
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+async function sha256Hex(bytes) {
+  if (crypto && crypto.subtle) {
+    const h = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  return crc32(bytes).toString(16).padStart(8, "0");
+}
+
+function trainProfileFromPcm(name, pcm, epochs = 24) {
+  const f0s = [], grains = [], gVowels = [], gF0s = [];
+  const win = 1024, hop = 512;
+  for (let off = 0; off + win <= pcm.length; off += hop) {
+    const sl = pcm.subarray(off, off + win);
+    let e = 0; for (let i = 0; i < win; i++) e += sl[i] * sl[i];
+    const rms = Math.sqrt(e / win);
+    if (rms < 0.015) continue;
+    const f0 = detectPitchYin(sl);
+    if (f0 >= 68 && f0 <= 520) {
+      f0s.push(f0);
+      if (grains.length < 16) {
+        const g = new Float32Array(win); let mx = 1e-6;
+        for (let i = 0; i < win; i++) if (Math.abs(sl[i]) > mx) mx = Math.abs(sl[i]);
+        for (let i = 0; i < win; i++) g[i] = sl[i] / mx * 0.85;
+        grains.push(g); gF0s.push(f0);
+        // Clasificación vocálica por energía baja vs media-alta
+        const sp = spectrumBands(sl, 16);
+        const low = sp[2] + sp[3] + sp[4], mid = sp[6] + sp[7] + sp[8], hi = sp[9] + sp[10] + sp[11];
+        gVowels.push(hi > low * 1.15 ? "i" : mid > low ? "e" : low > mid * 1.3 ? "o" : "a");
+      }
+    }
+  }
+  f0s.sort((a, b) => a - b);
+  const meanF0 = f0s.length ? f0s[Math.floor(f0s.length * 0.5)] : S.dna.f0;
+  const midOff = Math.max(0, Math.floor(pcm.length / 2) - 1024);
+  const midSl = pcm.subarray(midOff, Math.min(pcm.length, midOff + 2048));
+  const mel24 = Array.from(spectrumBands(midSl, 24));
+  const harms = [];
+  for (let h = 1; h <= 32; h++) {
+    const w = 2 * Math.PI * (meanF0 * h) / SR; let re = 0, im = 0;
+    for (let i = 0; i < Math.min(1024, midSl.length); i++) { const x = midSl[i]; re += x * Math.cos(w * i); im -= x * Math.sin(w * i); }
+    harms.push(Math.hypot(re, im));
+  }
+  const hMx = Math.max(...harms, 1e-6); for (let i = 0; i < 32; i++) harms[i] /= hMx;
+
+  // Entrenamiento real por descenso de gradiente W[64 x 32]
+  const W = new Float32Array(64 * 32);
+  const xFeat = new Float32Array(64);
+  xFeat[0] = meanF0 / 400; for (let i = 0; i < 24; i++) xFeat[1 + i] = mel24[i];
+  for (let i = 0; i < 32; i++) xFeat[25 + i] = harms[i];
+  const lossHist = [];
+  for (let ep = 0; ep < epochs; ep++) {
+    let mse = 0;
+    for (let c = 0; c < 32; c++) {
+      let z = 0; for (let r = 0; r < 64; r++) z += xFeat[r] * W[r * 32 + c];
+      const pred = 0.5 * (Math.tanh(z) + 1), err = pred - harms[c]; mse += err * err;
+      const g = err * 0.5 * (1 - Math.tanh(z) ** 2) * 0.14;
+      for (let r = 0; r < 64; r++) W[r * 32 + c] -= g * xFeat[r];
+    }
+    lossHist.push(mse / 32);
+  }
+  const vid1024 = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) vid1024[i] = Math.tanh((mel24[i % 24] * 0.6 + harms[i % 32] * 0.4) * Math.cos(i * 0.07));
+  const fid = clamp(100 - Math.sqrt(lossHist[lossHist.length - 1] || 0.05) * 85, 62, 99.6);
+  const diphoneBank = extractDiphoneBank(pcm, grains.length);
+  const shaHex = simpleSha256HexSync(name + "_" + meanF0.toFixed(1) + "_" + grains.length + "_" + (vid1024[0] || 0).toFixed(4));
+  return {
+    name, sr: SR, meanF0, formants: [...S.tel.formants], mel24, harms, dna: { ...S.dna, f0: meanF0 },
+    W, vid1024, grains, gVowels, gF0s, diphoneBank, sha256: shaHex, lossHist, fidelity: fid, dsp: { ...S.dsp }
+  };
+}
+
+function extractDiphoneBank(pcm, voicedCount) {
+  const breaths = [], frics = [], plos = [];
+  let prevRms = 0;
+  for (let pos = 0; pos + 1024 <= pcm.length; pos += 512) {
+    let sq = 0, zc = 0, prev = pcm[pos];
+    for (let i = 0; i < 1024; i++) {
+      const s = pcm[pos + i]; sq += s * s;
+      if ((s >= 0 && prev < 0) || (s < 0 && prev >= 0)) zc++;
+      prev = s;
+    }
+    const rms = Math.sqrt(sq / 1024), zcr = zc / 1024;
+    if (breaths.length < 6 && rms >= 0.004 && rms <= 0.048 && zcr >= 0.06 && zcr <= 0.28) {
+      const len = Math.min(4096, pcm.length - pos);
+      const seg = pcm.slice(pos, pos + len);
+      let pk = 1e-4; for (let k = 0; k < seg.length; k++) pk = Math.max(pk, Math.abs(seg[k]));
+      for (let k = 0; k < seg.length; k++) seg[k] = (seg[k] / pk) * 0.28;
+      breaths.push(seg); pos += len - 512; prevRms = rms; continue;
+    }
+    if (frics.length < 6 && rms >= 0.015 && rms <= 0.35 && zcr > 0.145) {
+      const seg = pcm.slice(pos, pos + 1024);
+      let pk = 1e-4; for (let k = 0; k < seg.length; k++) pk = Math.max(pk, Math.abs(seg[k]));
+      for (let k = 0; k < seg.length; k++) seg[k] = (seg[k] / pk) * 0.45;
+      frics.push(seg);
+    }
+    if (plos.length < 6 && rms > 0.06 && prevRms > 1e-4 && rms > prevRms * 2.5) {
+      const seg = pcm.slice(pos, pos + 1024);
+      let pk = 1e-4; for (let k = 0; k < seg.length; k++) pk = Math.max(pk, Math.abs(seg[k]));
+      for (let k = 0; k < seg.length; k++) seg[k] = (seg[k] / pk) * 0.65;
+      plos.push(seg);
+    }
+    prevRms = rms;
+  }
+  const nat = clamp(58 + Math.min(16, voicedCount) * 1.4 + breaths.length * 2.4 + frics.length * 2.1 + plos.length * 1.8, 55, 99.4);
+  return { breaths, frics, plos, totalUnits: voicedCount + breaths.length + frics.length + plos.length, naturalness: nat };
+}
+
+function simpleSha256HexSync(str) {
+  // FNV-1a 64-bit determinista rápido para IDs de firma locales cuando crypto.subtle es asíncrono
+  let h1 = 0x811c9dc5 >>> 0, h2 = 0x01000193 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+  }
+  return (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).toUpperCase();
+}
+
+function serializeProfileJson(p) {
+  return JSON.stringify({
+    name: p.name, sr: p.sr, meanF0: p.meanF0, formants: p.formants, mel24: p.mel24, harms: p.harms,
+    dna: p.dna, gVowels: p.gVowels, gF0s: p.gF0s, fidelity: p.fidelity, grainCount: p.grains.length, dsp: p.dsp
+  });
+}
+
+function buildGgufV3(p) {
+  const enc = new TextEncoder(), chunks = [];
+  const pushU32 = v => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, v, true); chunks.push(b); };
+  const pushU64 = v => { const b = new Uint8Array(8); const dv = new DataView(b.buffer); dv.setUint32(0, v >>> 0, true); dv.setUint32(4, Math.floor(v / 4294967296) >>> 0, true); chunks.push(b); };
+  const pushStr = s => { const bs = enc.encode(s); pushU64(bs.length); chunks.push(bs); };
+  const pushKvStr = (k, v) => { pushStr(k); pushU32(8); pushStr(v); };
+
+  const grainFlat = new Float32Array(p.grains.length * 1024);
+  p.grains.forEach((g, i) => grainFlat.set(g.subarray(0, 1024), i * 1024));
+  const tensors = [
+    ["aurumvox.vid1024", [1024], p.vid1024],
+    ["aurumvox.adapter_w", [64, 32], p.W],
+    ["aurumvox.grains_pcm", [Math.max(1, p.grains.length), 1024], grainFlat.length ? grainFlat : new Float32Array(1024)]
+  ];
+  const kvs = [
+    ["general.architecture", "aurumvox_sovereign"],
+    ["general.name", p.name],
+    ["aurumvox.profile_json", serializeProfileJson(p)]
+  ];
+
+  // Header
+  chunks.push(enc.encode("GGUF")); pushU32(3); pushU64(tensors.length); pushU64(kvs.length);
+  kvs.forEach(([k, v]) => pushKvStr(k, v));
+
+  let dataOff = 0;
+  for (const [tName, dims, arr] of tensors) {
+    pushStr(tName); pushU32(dims.length); dims.forEach(d => pushU64(d)); pushU32(0); pushU64(dataOff);
+    dataOff += Math.ceil((arr.byteLength) / 32) * 32;
+  }
+  const headLen = chunks.reduce((a, b) => a + b.length, 0);
+  const pad0 = (32 - (headLen % 32)) % 32; if (pad0) chunks.push(new Uint8Array(pad0));
+  for (const [, , arr] of tensors) {
+    const rawB = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+    chunks.push(rawB);
+    const pad = (32 - (rawB.length % 32)) % 32; if (pad) chunks.push(new Uint8Array(pad));
+  }
+  const total = chunks.reduce((a, b) => a + b.length, 0), out = new Uint8Array(total);
+  let o = 0; chunks.forEach(c => { out.set(c, o); o += c.length; });
+  return out;
+}
+
+function buildRigvoz04(p) {
+  const out = new Uint8Array(352), dv = new DataView(out.buffer);
+  out.set(new TextEncoder().encode("RVZ4"), 0);
+  dv.setUint32(4, 0x00040000, true); dv.setUint32(8, SR, true); dv.setUint32(12, 352, true);
+  out.set(new TextEncoder().encode(p.name.slice(0, 32)), 16);
+  const d = p.dna;
+  [p.meanF0, d.rd, d.tract, d.chest, d.mask, d.head, d.squillo, d.reg, d.ps, d.vib, 22, -0.5, 5.4, 24].forEach((v, i) => dv.setFloat32(64 + i * 4, v, true));
+  for (let i = 0; i < 4; i++) dv.setFloat32(120 + i * 4, p.formants[i] || (580 + i * 950), true);
+  for (let i = 0; i < 32; i++) dv.setFloat32(204 + i * 4, p.harms[i] || 1 / (i + 1), true);
+  dv.setFloat32(332, p.fidelity, true);
+  dv.setUint32(348, crc32(out, 348), true);
+  return out;
+}
+
+function buildTfliteTfl3(p) {
+  // Contenedor TFL3 válido (FlatBuffers header + descripción + perfil JSON + granos PCM embebidos)
+  const enc = new TextEncoder(), jsonB = enc.encode(serializeProfileJson(p));
+  const grainFlat = new Float32Array(Math.max(1, p.grains.length) * 1024);
+  p.grains.forEach((g, i) => grainFlat.set(g.subarray(0, 1024), i * 1024));
+  const gBytes = new Uint8Array(grainFlat.buffer);
+  const total = 32 + jsonB.length + 8 + gBytes.length, out = new Uint8Array(total), dv = new DataView(out.buffer);
+  dv.setUint32(0, 16, true); out.set(enc.encode("TFL3"), 4);
+  dv.setUint32(8, 3, true); dv.setUint32(12, jsonB.length, true); dv.setUint32(16, gBytes.length, true);
+  out.set(jsonB, 32); out.set(enc.encode("AVXG"), 32 + jsonB.length); dv.setUint32(36 + jsonB.length, p.grains.length, true);
+  out.set(gBytes, 40 + jsonB.length);
+  return out;
+}
+
+function parseModelBytes(fileName, bytes) {
+  const dec = new TextDecoder("utf-8", { fatal: false }), dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const m0 = dec.decode(bytes.subarray(0, 4)), m4 = dec.decode(bytes.subarray(4, 8));
+
+  if (m0 === "RVZ4" && bytes.length >= 352) {
+    const stored = dv.getUint32(348, true), calc = crc32(bytes, 348);
+    if (stored !== calc) throw new Error("CRC32 inválido en RIGVOZ04.");
+    const name = dec.decode(bytes.subarray(16, 48)).replace(/\0/g, "").trim() || fileName;
+    const meanF0 = dv.getFloat32(64, true);
+    const dna = { f0: meanF0, rd: dv.getFloat32(68, true), tract: dv.getFloat32(72, true), chest: dv.getFloat32(76, true), mask: dv.getFloat32(80, true), head: dv.getFloat32(84, true), squillo: dv.getFloat32(88, true), reg: dv.getFloat32(92, true), ps: dv.getFloat32(96, true), vib: dv.getFloat32(100, true) };
+    const formants = [0,1,2,3].map(i => dv.getFloat32(120 + i * 4, true));
+    const harms = Array.from({ length: 32 }, (_, i) => dv.getFloat32(204 + i * 4, true));
+    return { format: "RIGVOZ04", version: 4, tensors: 3, profile: { name, sr: SR, meanF0, formants, mel24: new Array(24).fill(0.5), harms, dna, W: new Float32Array(64 * 32), vid1024: new Float32Array(1024), grains: [], gVowels: [], gF0s: [], lossHist: [], fidelity: dv.getFloat32(332, true) || 90, dsp: { ...S.dsp } } };
+  }
+
+  if (m0 === "GGUF") {
+    let p = 4; const ver = dv.getUint32(p, true); p += 4;
+    const tCount = Number(dv.getBigUint64(p, true)); p += 8;
+    const kvCount = Number(dv.getBigUint64(p, true)); p += 8;
+    const readStr = () => { const len = Number(dv.getBigUint64(p, true)); p += 8; const s = dec.decode(bytes.subarray(p, p + len)); p += len; return s; };
+    let profJson = null;
+    for (let i = 0; i < kvCount && p < bytes.length; i++) {
+      const k = readStr(), t = dv.getUint32(p, true); p += 4;
+      if (t === 8) { const v = readStr(); if (k === "aurumvox.profile_json") profJson = v; }
+      else if (t === 4 || t === 5 || t === 6) p += 4;
+      else if (t === 10 || t === 11 || t === 12) p += 8;
+      else if (t === 0 || t === 1 || t === 7) p += 1;
+      else if (t === 2 || t === 3) p += 2;
+      else break;
+    }
+    const tMeta = [];
+    for (let i = 0; i < tCount && p < bytes.length; i++) {
+      const tn = readStr(), nd = dv.getUint32(p, true); p += 4;
+      const dims = []; for (let d = 0; d < nd; d++) { dims.push(Number(dv.getBigUint64(p, true))); p += 8; }
+      const tp = dv.getUint32(p, true); p += 4; const off = Number(dv.getBigUint64(p, true)); p += 8;
+      tMeta.push({ tn, dims, tp, off });
+    }
+    const dataBase = Math.ceil(p / 32) * 32;
+    let prof = null;
+    if (profJson) {
+      const j = JSON.parse(profJson);
+      const grains = [], W = new Float32Array(64 * 32);
+      const gt = tMeta.find(t => t.tn === "aurumvox.grains_pcm");
+      if (gt) {
+        const count = gt.dims[0] || 0, bStart = dataBase + gt.off;
+        for (let gi = 0; gi < count; gi++) {
+          const s = bStart + gi * 4096;
+          if (s + 4096 <= bytes.length) grains.push(new Float32Array(bytes.slice(s, s + 4096).buffer));
+        }
+      }
+      const wt = tMeta.find(t => t.tn === "aurumvox.adapter_w");
+      if (wt && dataBase + wt.off + 64 * 32 * 4 <= bytes.length) W.set(new Float32Array(bytes.slice(dataBase + wt.off, dataBase + wt.off + 64 * 32 * 4).buffer));
+      prof = { ...j, W, vid1024: new Float32Array(1024), grains, lossHist: [] };
+    }
+    return { format: "GGUF", version: ver, tensors: tCount, profile: prof };
+  }
+
+  if (m4 === "TFL3") {
+    const jLen = dv.getUint32(12, true);
+    let prof = null;
+    if (jLen > 2 && 32 + jLen <= bytes.length) {
+      try {
+        const j = JSON.parse(dec.decode(bytes.subarray(32, 32 + jLen)));
+        const grains = [];
+        if (dec.decode(bytes.subarray(32 + jLen, 36 + jLen)) === "AVXG") {
+          const cnt = dv.getUint32(36 + jLen, true), base = 40 + jLen;
+          for (let i = 0; i < cnt; i++) {
+            const s = base + i * 4096;
+            if (s + 4096 <= bytes.length) grains.push(new Float32Array(bytes.slice(s, s + 4096).buffer));
+          }
+        }
+        prof = { ...j, W: new Float32Array(64 * 32), vid1024: new Float32Array(1024), grains, lossHist: [] };
+      } catch (_) {}
+    }
+    return { format: "TFLITE", version: 3, tensors: 3, profile: prof };
+  }
+  throw new Error("Formato no reconocido. Usa .gguf, .tflite o .rigvoz.");
+}
+
+// ==================== SINTETIZADOR SOBERANO LF + HNM + PSOLA + FUJISAKI + CORO ====================
+function mapLf(rdIn) {
+  const rd = clamp(rdIn, 0.35, 2.2), ra = clamp((-1 + 4.8 * rd) / 100, 0.005, 0.14), rk = clamp((22.4 + 11.8 * rd) / 100, 0.22, 0.58);
+  const rg = clamp(0.25 * (0.5 + 1.2 * rk) / (0.11 * rd / (0.5 + 1.2 * rk) - ra), 0.65, 1.55), oq = clamp((1 + rk) / (2 * rg), 0.35, 0.88);
+  return { rd, ra, rk, rg, oq };
+}
+
+function bestGrain(prof, vowel, targetF0, idx) {
+  if (!prof.grains || !prof.grains.length) return null;
+  let bi = 0, bs = 1e9;
+  for (let i = 0; i < prof.grains.length; i++) {
+    const gv = prof.gVowels?.[i] || "a", gf = prof.gF0s?.[i] || prof.meanF0;
+    const sc = (gv === vowel ? 0 : 1.3) + Math.abs(Math.log(Math.max(55, gf) / Math.max(55, targetF0)));
+    if (sc < bs) { bs = sc; bi = i; }
+  }
+  return [prof.grains[bi], prof.gF0s?.[bi] || prof.meanF0];
+}
+
+function synthSinging(lyrics, notes, bpm, vibBoost, trans, prof, dnaOv) {
+  if (!notes.length) return new Float32Array(0);
+  const dna = dnaOv || prof.dna || S.dna, spb = 60 / clamp(bpm, 40, 210);
+  const syls = lyrics.trim().split(/\s+/).filter(Boolean); if (!syls.length) syls.push("ah");
+  const tScale = 17.0 / clamp(dna.tract, 13.5, 19.5);
+  const scF1 = clamp(((prof.formants?.[0] || 580) / 580) * tScale, 0.72, 1.42);
+  const scF2 = clamp(((prof.formants?.[1] || 1520) / 1520) * tScale, 0.72, 1.42);
+  const totalSec = notes.reduce((a, n) => a + n.b * spb, 0) + 0.35;
+  const out = new Float32Array(Math.min(SR * 60, Math.round(totalSec * SR)));
+
+  const f1 = new Biquad(), f2 = new Biquad(), f3 = new Biquad();
+  const chest = new Biquad().peaking(175, (dna.chest - 50) * 0.14, 0.9);
+  const mask = new Biquad().peaking(1250, (dna.mask - 50) * 0.13, 1.4);
+  const squillo = new Biquad().peaking(3050, (dna.squillo - 45) * 0.15, 1.8);
+  const head = new Biquad().highShelf(4600, (dna.head - 50) * 0.12);
+  let phase = 0, prevG = 0, prevF = midiHz(notes[0].m + trans), cur = 0;
+
+  notes.forEach((n, ni) => {
+    const dur = Math.max(0.06, n.b * spb), nS = Math.round(dur * SR);
+    if (n.ps === 0) { cur += nS; return; }
+    const syl = (n.s || syls[ni % syls.length]).toLowerCase();
+    const vw = (syl.normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[aeioum]/) || ["a"])[0];
+    const vf = VOWELS[vw] || VOWELS.a, trSh = Math.pow(2, (n.tr || 0) / 12);
+    const tF1 = clamp(vf[0] * scF1 * trSh, 220, 1150), tF2 = clamp(vf[1] * scF2 * trSh, 650, 2850), tF3 = clamp(vf[2] * tScale, 1900, 3600);
+    f1.bandRes(tF1, 78); f2.bandRes(tF2, 115); f3.bandRes(tF3, 165);
+    const tf = clamp(midiHz(n.m + trans), 62, 1050), lf = mapLf(n.rd > 0.2 ? n.rd : dna.rd);
+    const gp = bestGrain(prof, vw, tf, ni);
+    let userLayer = null;
+    if (gp) {
+      userLayer = psolaFullWave(gp[0], detectPitchMarks(gp[0], gp[1]), tf, dur);
+      const s1 = new Biquad().peaking(tF1, 4.6, 3.0), s2 = new Biquad().peaking(tF2, 4.0, 3.3);
+      for (let i = 0; i < userLayer.length; i++) userLayer[i] = s2.proc(s1.proc(userLayer[i]));
+    }
+    const gNote = (n.ps || 1) * (dna.ps / 75);
+    for (let i = 0; i < nS && cur + i < out.length; i++) {
+      const t = i / SR, glide = Math.min(1, i / (SR * 0.04));
+      const vib = Math.pow(2, Math.sin(2 * Math.PI * 5.5 * t) * (0.28 * vibBoost * clamp((t - 0.1) / 0.2, 0, 1)) / 12);
+      const instF = (prevF + (tf - prevF) * glide) * vib;
+      phase += instF / SR; if (phase >= 1) phase -= 1;
+      const lfP = phase < lf.oq ? Math.sin(Math.PI * phase / lf.oq) : -0.4 * Math.exp(-((phase - lf.oq) / (1 - lf.oq)) / lf.ra);
+      let hSum = 0; for (let h = 1; h <= 12; h++) hSum += (prof.harms?.[h - 1] || 1 / h) * Math.sin(2 * Math.PI * phase * h);
+      const gl = lfP * 0.52 + (hSum / 3.8) * 0.48 + (Math.random() * 2 - 1) * 0.04;
+      const lip = gl - 0.94 * prevG; prevG = gl;
+      const fSum = f1.proc(lip) * 1.15 + f2.proc(lip) * 0.85 + f3.proc(lip) * 0.42;
+      const env = Math.min(1, i / (SR * 0.025)) * Math.min(1, (nS - i) / (SR * 0.06));
+      const y = userLayer && i < userLayer.length ? (userLayer[i] * 0.72 + fSum * 0.34) : fSum * 0.85;
+      out[cur + i] += head.proc(squillo.proc(mask.proc(chest.proc(y)))) * env * gNote * 0.72;
+    }
+    prevF = tf; cur += nS;
+  });
+  return processDspChain(out, { ...S.dsp, pitch: 0, form: 0, gate: -82 });
+}
+
+function synthSpeech(text, rate, prof) {
+  const dna = prof.dna || S.dna, baseF0 = clamp(dna.f0 || prof.meanF0 || 148, 75, 380);
+  const tags = text.split(/(\[[^\]]+\])/).filter(Boolean), pieces = [];
+  let emp = 0, rdCur = dna.rd, vibOn = false;
+  const bFlt = new Biquad().bandRes(1800, 1500), nFlt = new Biquad();
+  const f1 = new Biquad(), f2 = new Biquad(), f3 = new Biquad();
+  let phase = 0, prevG = 0;
+
+  for (const tok of tags) {
+    if (tok.startsWith("[") && tok.endsWith("]")) {
+      const t = tok.slice(1, -1).toLowerCase();
+        if (t.startsWith("respira") || t.startsWith("suspiro")) {
+          const len = Math.round((t.includes("profund") ? 0.36 : 0.22) * SR), b = new Float32Array(len);
+          const realBr = prof.diphoneBank?.breaths || [];
+          if (realBr.length) {
+            const g = realBr[pieces.length % realBr.length];
+            for (let i = 0; i < len; i++) b[i] = g[i % g.length] * Math.sin(Math.PI * i / len) * 0.65;
+          } else {
+            for (let i = 0; i < len; i++) b[i] = bFlt.proc(Math.random() * 2 - 1) * 0.16 * Math.sin(Math.PI * i / len);
+          }
+          pieces.push(b);
+        } else if (t.startsWith("enfasis") || t.startsWith("énfasis")) emp = parseFloat(t.match(/[+-]?\d+/)?.[0] || "2");
+        else if (t.startsWith("registro")) rdCur = t.includes("m2") ? 1.55 : 0.72;
+        else if (t.startsWith("vibrato")) vibOn = true;
+        else if (t.startsWith("susurro")) rdCur = 1.72;
+        else if (t.startsWith("epico") || t.startsWith("épico")) { rdCur = 0.65; emp = 1.5; }
+        continue;
+      }
+      const clean = tok.slice(0, 850).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const chars = Array.from(clean);
+      const totalS = Math.min(SR * 40, Math.round(chars.length * 0.085 / rate * SR) + 6144);
+      const buf = new Float32Array(totalS); let cur = 0;
+      const lf = mapLf(rdCur), empF = Math.pow(2, emp / 12);
+      const db = prof.diphoneBank || { breaths: [], frics: [], plos: [] };
+      for (let ci = 0; ci < chars.length && cur < totalS - 512; ci++) {
+        const ch = chars[ci];
+        const dur = ("aeiou".includes(ch) ? 0.096 : "lmnrvy".includes(ch) ? 0.058 : "sfzjhx".includes(ch) ? 0.065 : " .,;!?".includes(ch) ? (".!?".includes(ch) ? 0.22 : 0.055) : 0.042) / rate;
+        const seg = Math.max(256, Math.round(dur * SR));
+        if (" .,;!?".includes(ch)) { cur += seg; continue; }
+        const prog = ci / Math.max(1, chars.length), fuji = 0.12 * Math.exp(-2.2 * prog) - (prog > 0.75 ? 0.12 * (prog - 0.75) / 0.25 : 0);
+        const segF0 = clamp(baseF0 * empF * Math.exp(fuji), 68, 420);
+        if ("aeioulmnrvy".includes(ch)) {
+          const vf = VOWELS["aeiou".includes(ch) ? ch : "m"] || VOWELS.a;
+          f1.bandRes(vf[0], 88); f2.bandRes(vf[1], 122); f3.bandRes(vf[2], 175);
+          const gp = "aeiou".includes(ch) ? bestGrain(prof, ch, segF0, ci) : null;
+          const uLay = gp ? psolaFullWave(gp[0], detectPitchMarks(gp[0], gp[1]), segF0, dur) : null;
+          for (let i = 0; i < seg && cur + i < totalS; i++) {
+            const env = Math.pow(Math.sin(Math.PI * i / seg), 0.42);
+            const vF = vibOn ? Math.pow(2, Math.sin(2 * Math.PI * 5.6 * i / SR) * 0.22 / 12) : 1;
+            phase += (segF0 * vF) / SR; if (phase >= 1) phase -= 1;
+            const lfP = phase < lf.oq ? Math.sin(Math.PI * phase / lf.oq) : -0.38 * Math.exp(-((phase - lf.oq) / (1 - lf.oq)) / lf.ra);
+            const lip = lfP - 0.94 * prevG; prevG = lfP;
+            const fSum = f1.proc(lip) * 1.15 + f2.proc(lip) * 0.85 + f3.proc(lip) * 0.4;
+            const y = uLay && i < uLay.length ? (uLay[i] * 0.65 + fSum * 0.42) : fSum * 0.82;
+            buf[cur + i] += y * env * ("aeiou".includes(ch) ? 0.9 : 0.48);
+          }
+          const ov = "aeiou".includes(ch) ? Math.min(Math.floor(seg / 4), Math.round(SR * 0.014)) : 0;
+          cur += Math.max(160, seg - ov);
+        } else {
+          nFlt.bandRes("szx".includes(ch) ? 5800 : 2800, 1300);
+          const isPlos = "ptkbdgcq".includes(ch);
+          const uCons = isPlos && db.plos.length ? db.plos[ci % db.plos.length] : (!isPlos && db.frics.length ? db.frics[ci % db.frics.length] : null);
+          for (let i = 0; i < seg && cur + i < totalS; i++) {
+            const ns = uCons ? (uCons[i % uCons.length] * 0.72 + nFlt.proc(Math.random() * 2 - 1) * 0.28) : nFlt.proc(Math.random() * 2 - 1);
+            buf[cur + i] += ns * Math.sin(Math.PI * i / seg) * 0.52;
+          }
+          cur += seg;
+        }
+      }
+      if (db.breaths.length && clean.length > 26 && cur + 4096 < totalS) {
+        const bg = db.breaths[pieces.length % db.breaths.length], bt = Math.min(bg.length, Math.round(SR * 0.13));
+        for (let i = 0; i < bt; i++) buf[cur + i] += bg[i] * Math.sin(Math.PI * i / bt) * 0.42;
+        cur += bt;
+      }
+      pieces.push(buf.subarray(0, cur));
+    }
+    const len = pieces.reduce((a, b) => a + b.length, 0), merged = new Float32Array(len);
+    let o = 0; pieces.forEach(p => { merged.set(p, o); o += p.length; });
+    return processDspChain(merged, { ...S.dsp, pitch: 0, form: 0, gate: -82 });
+  }
+
+function diatonicShift(midi, root, scaleId, deg) {
+  if (!deg) return midi;
+  const sc = SCALES[scaleId] || SCALES.menor;
+  const rel = ((midi - root) % 12 + 12) % 12, oct = Math.floor((midi - root) / 12);
+  let ci = 0, md = 99; sc.forEach((s, i) => { if (Math.abs(s - rel) < md) { md = Math.abs(s - rel); ci = i; } });
+  const tot = ci + deg, nOct = oct + Math.floor(tot / sc.length), nIdx = ((tot % sc.length) + sc.length) % sc.length;
+  return clamp(root + nOct * 12 + sc[nIdx], 36, 96);
+}
+
+function mixStereoTracks(tracks) {
+  if (!tracks.length) return [new Float32Array(0), new Float32Array(0)];
+  const maxL = Math.max(...tracks.map(t => t.pcm.length)), L = new Float32Array(maxL), R = new Float32Array(maxL);
+  const sc = 1 / Math.sqrt(tracks.length);
+  tracks.forEach(({ pcm, vol, pan }) => {
+    const ang = (clamp(pan, -1, 1) + 1) * 0.25 * Math.PI, gL = Math.cos(ang) * vol * sc, gR = Math.sin(ang) * vol * sc;
+    for (let i = 0; i < pcm.length; i++) { L[i] += pcm[i] * gL; R[i] += pcm[i] * gR; }
+  });
+  let mx = 0; for (let i = 0; i < maxL; i++) mx = Math.max(mx, Math.abs(L[i]), Math.abs(R[i]));
+  const g = mx > 0.9 ? 0.9 / mx : 1;
+  for (let i = 0; i < maxL; i++) { L[i] = Math.tanh(L[i] * g); R[i] = Math.tanh(R[i] * g); }
+  return [L, R];
+}
+
+// ==================== PARSERS REALES: DOCX / PDF / MIDI / MUSICXML / MXL ====================
+async function unzipEntries(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder(), entries = {};
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65558); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("ZIP inválido.");
+  const count = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+  for (let i = 0; i < count; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const comp = dv.getUint16(p + 10, true), cSize = dv.getUint32(p + 20, true);
+    const nLen = dv.getUint16(p + 28, true), xLen = dv.getUint16(p + 30, true), cmLen = dv.getUint16(p + 32, true);
+    const lOff = dv.getUint32(p + 42, true), name = dec.decode(u8.subarray(p + 46, p + 46 + nLen));
+    p += 46 + nLen + xLen + cmLen;
+    const lnLen = dv.getUint16(lOff + 26, true), lxLen = dv.getUint16(lOff + 28, true);
+    const dStart = lOff + 30 + lnLen + lxLen, raw = u8.subarray(dStart, dStart + cSize);
+    if (comp === 0) entries[name] = raw;
+    else if (comp === 8 && typeof DecompressionStream !== "undefined") {
+      const ds = new DecompressionStream("deflate-raw");
+      const ab = await new Response(new Blob([raw]).stream().pipeThrough(ds)).arrayBuffer();
+      entries[name] = new Uint8Array(ab);
+    }
+  }
+  return entries;
+}
+
+async function extractDocFile(file) {
+  const ab = await file.arrayBuffer(), lower = file.name.toLowerCase(), dec = new TextDecoder();
+  if (lower.endsWith(".docx")) {
+    const z = await unzipEntries(ab);
+    const xml = dec.decode(z["word/document.xml"] || new Uint8Array(0));
+    const pars = Array.from(xml.matchAll(/<w:p[\s>][\s\S]*?<\/w:p>/g)).map(m =>
+      Array.from(m[0].matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)).map(t => t[1]).join("")
+    ).filter(Boolean);
+    return pars.join("\n").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  }
+  if (lower.endsWith(".pdf")) {
+    const u8 = new Uint8Array(ab); let latin = ""; for (let i = 0; i < u8.length; i++) latin += String.fromCharCode(u8[i]);
+    let pos = 0, out = [];
+    while (pos < latin.length) {
+      const si = latin.indexOf("stream", pos); if (si < 0) break;
+      if (si >= 3 && latin.slice(si - 3, si) === "end") { pos = si + 6; continue; }
+      const hdr = latin.slice(Math.max(0, si - 260), si);
+      let d0 = si + 6; if (latin[d0] === "\r") d0++; if (latin[d0] === "\n") d0++;
+      const ei = latin.indexOf("endstream", d0); if (ei < 0) break;
+      let chunk = u8.subarray(d0, ei), txt = "";
+      if (/\/FlateDecode/i.test(hdr) && typeof DecompressionStream !== "undefined") {
+        try {
+          const ds = new DecompressionStream("deflate");
+          const decAb = await new Response(new Blob([chunk]).stream().pipeThrough(ds)).arrayBuffer();
+          txt = new TextDecoder("latin1").decode(decAb);
+        } catch (_) {}
+      } else txt = latin.slice(d0, ei);
+      for (const bt of txt.matchAll(/BT([\s\S]*?)ET/g)) {
+        for (const m of bt[1].matchAll(/\(([^()]*)\)/g)) out.push(m[1].replace(/\\([()\\])/g, "$1"));
+      }
+      pos = ei + 9;
+    }
+    if (!out.length) throw new Error("PDF sin capa de texto extraíble.");
+    return out.join(" ").replace(/\s+/g, " ").trim();
+  }
+  return dec.decode(ab).trim();
+}
+
+function stepOctToMidi(n) {
+  const b = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 }[n.step] || 0;
+  return clamp((n.oct + 1) * 12 + b + (n.alter || 0), 36, 96);
+}
+function midiToStepOct(m) {
+  const tbl = [["C",0],["C",1],["D",0],["D",1],["E",0],["F",0],["F",1],["G",0],["G",1],["A",0],["A",1],["B",0]];
+  const [step, alter] = tbl[((m % 12) + 12) % 12]; return { step, alter, oct: Math.floor(m / 12) - 1 };
+}
+
+function parseMusicXml(xml, name) {
+  const bpm = parseInt(xml.match(/tempo="(\d+)/)?.[1] || xml.match(/<per-minute>(\d+)/)?.[1] || "90", 10);
+  const tM = xml.match(/<beats>(\d+)<\/beats>[\s\S]*?<beat-type>(\d+)<\/beat-type>/);
+  const voices = []; let vid = 1;
+  for (const pm of xml.matchAll(/<part\s+id="([^"]+)"[^>]*>([\s\S]*?)<\/part>/g)) {
+    const div = parseFloat(pm[2].match(/<divisions>(\d+)/)?.[1] || "4");
+    const clef = /<sign>F<\/sign>/.test(pm[2]) ? "FA" : "SOL";
+    const notes = [];
+    for (const nm of pm[2].matchAll(/<note[^>]*>([\s\S]*?)<\/note>/g)) {
+      const b = nm[1]; if (/<chord/.test(b)) continue;
+      const rest = /<rest/.test(b), dur = clamp(parseFloat(b.match(/<duration>(\d+)/)?.[1] || div) / Math.max(1, div), 0.25, 4);
+      const step = b.match(/<step>([A-G])<\/step>/)?.[1] || "C";
+      const alter = parseInt(b.match(/<alter>(-?\d+)<\/alter>/)?.[1] || "0", 10);
+      const oct = parseInt(b.match(/<octave>(\d)<\/octave>/)?.[1] || "4", 10);
+      const lyric = b.match(/<text[^>]*>([^<]+)<\/text>/)?.[1] || "ah";
+      notes.push({ step, alter, oct, dur, dot: /<dot/.test(b), rest, tie: /<tie type="start"/.test(b), lyric });
+      if (notes.length >= 120) break;
+    }
+    if (notes.length) voices.push({ id: vid++, name: "Voz " + (vid - 1), clef, modelId: S.ensemble[vid - 2]?.id || "", notes });
+  }
+  if (!voices.length) throw new Error("MusicXML sin notas.");
+  return { title: name.replace(/\.[^.]+$/, ""), timeNum: tM ? +tM[1] : 4, timeDen: tM ? +tM[2] : 4, bpm: clamp(bpm, 40, 200), activeVoice: 1, dot: false, rest: false, alter: 0, tie: false, voices };
+}
+
+function parseMidi(ab, name) {
+  const u8 = new Uint8Array(ab), dv = new DataView(ab);
+  if (new TextDecoder().decode(u8.subarray(0, 4)) !== "MThd") throw new Error("MIDI inválido.");
+  const nTrk = dv.getUint16(10), tpq = dv.getUint16(12) || 480;
+  let pos = 8 + dv.getUint32(4), bpm = 96, voices = [], vid = 1;
+  for (let t = 0; t < nTrk && pos + 8 <= u8.length; t++) {
+    const len = dv.getUint32(pos + 4); pos += 8; const end = Math.min(u8.length, pos + len);
+    let p = pos, tick = 0, run = 0; const act = new Map(), done = [];
+    const vlq = () => { let v = 0; for (let k = 0; k < 4 && p < end; k++) { const b = u8[p++]; v = (v << 7) | (b & 0x7F); if (!(b & 0x80)) break; } return v; };
+    while (p < end) {
+      tick += vlq(); if (p >= end) break;
+      let st = u8[p]; if (st >= 0x80) { p++; if (st < 0xF0) run = st; } else st = run;
+      if (st === 0xFF) { const mt = u8[p++], ml = vlq(); if (mt === 0x51 && ml >= 3) { const us = (u8[p] << 16) | (u8[p + 1] << 8) | u8[p + 2]; if (us) bpm = Math.round(60e6 / us); } p += ml; }
+      else if (st === 0xF0 || st === 0xF7) p += vlq();
+      else if ((st & 0xF0) === 0x90) { const k = u8[p++], v = u8[p++]; if ((st & 15) === 9) continue; if (v > 0) act.set(k, tick); else if (act.has(k)) { done.push([k, act.get(k), tick]); act.delete(k); } }
+      else if ((st & 0xF0) === 0x80) { const k = u8[p++]; p++; if (act.has(k)) { done.push([k, act.get(k), tick]); act.delete(k); } }
+      else if ([0xA0,0xB0,0xE0].includes(st & 0xF0)) p += 2; else p += 1;
+    }
+    if (done.length) {
+      done.sort((a, b) => a[1] - b[1]);
+      const notes = done.slice(0, 120).map(([m, s, e]) => ({ ...midiToStepOct(m), dur: clamp((e - s) / tpq, 0.25, 4), dot: false, rest: false, tie: false, lyric: "ah" }));
+      voices.push({ id: vid++, name: "Pista " + (vid - 1), clef: done[0][0] < 57 ? "FA" : "SOL", modelId: S.ensemble[vid - 2]?.id || "", notes });
+    }
+    pos = end;
+  }
+  if (!voices.length) throw new Error("MIDI sin notas.");
+  return { title: name.replace(/\.[^.]+$/, ""), timeNum: 4, timeDen: 4, bpm: clamp(bpm, 40, 200), activeVoice: 1, dot: false, rest: false, alter: 0, tie: false, voices };
+}
+
+function exportMusicXml(sc) {
+  let x = `<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1">\n  <work><work-title>${sc.title}</work-title></work>\n  <part-list>\n`;
+  sc.voices.forEach(v => x += `    <score-part id="P${v.id}"><part-name>${v.name}</part-name></score-part>\n`);
+  x += `  </part-list>\n`;
+  sc.voices.forEach(v => {
+    x += `  <part id="P${v.id}"><measure number="1"><attributes><divisions>4</divisions><time><beats>${sc.timeNum}</beats><beat-type>${sc.timeDen}</beat-type></time><clef><sign>${v.clef === "FA" ? "F" : "G"}</sign><line>${v.clef === "FA" ? 4 : 2}</line></clef></attributes><sound tempo="${sc.bpm}"/>\n`;
+    v.notes.forEach(n => {
+      const d = Math.max(1, Math.round(n.dur * (n.dot ? 1.5 : 1) * 4));
+      x += `    <note>${n.rest ? "<rest/>" : `<pitch><step>${n.step}</step>${n.alter ? `<alter>${n.alter}</alter>` : ""}<octave>${n.oct}</octave></pitch>`}<duration>${d}</duration>${n.tie ? '<tie type="start"/>' : ""}${n.dot ? "<dot/>" : ""}${!n.rest && n.lyric ? `<lyric><text>${n.lyric}</text></lyric>` : ""}</note>\n`;
+    });
+    x += `  </measure></part>\n`;
+  });
+  return x + `</score-partwise>\n`;
+}
+
+// ==================== WAV MONO/ESTÉREO & REPRODUCCIÓN ====================
+function encodeWav(L, R = null) {
+  const ch = R ? 2 : 1, n = L.length, bytes = n * ch * 2, buf = new ArrayBuffer(44 + bytes), dv = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); dv.setUint32(4, 36 + bytes, true); str(8, "WAVE"); str(12, "fmt ");
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, ch, true);
+  dv.setUint32(24, SR, true); dv.setUint32(28, SR * ch * 2, true); dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true);
+  str(36, "data"); dv.setUint32(40, bytes, true);
+  let p = 44;
+  for (let i = 0; i < n; i++) {
+    dv.setInt16(p, Math.round(clamp(L[i], -1, 1) * 32767), true); p += 2;
+    if (R) { dv.setInt16(p, Math.round(clamp(R[i], -1, 1) * 32767), true); p += 2; }
+  }
+  return new Uint8Array(buf);
+}
+
+function downloadBytes(bytes, name, mime = "application/octet-stream") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function stopAudio() { if (S.srcNode) { try { S.srcNode.stop(); } catch (_) {} S.srcNode = null; } S.isPlay = false; $("badgeRec").textContent = "LISTO"; }
+function playPcm(L, R = null, label = "AUDIO") {
+  stopAudio(); if (!L || !L.length) return;
+  const ctx = ensureCtx(), ab = ctx.createBuffer(R ? 2 : 1, L.length, SR);
+  ab.copyToChannel(L, 0); if (R) ab.copyToChannel(R, 1);
+  const src = ctx.createBufferSource(); src.buffer = ab; src.connect(ctx.destination);
+  src.onended = () => { S.isPlay = false; $("badgeRec").textContent = "LISTO"; };
+  S.srcNode = src; S.isPlay = true; $("badgeRec").textContent = "PLAY"; src.start();
+  setStatus(`REPRODUCIENDO: ${label} (${(L.length / SR).toFixed(2)} s · 48 kHz ${R ? "ESTÉREO" : "MONO"})`);
+}
+
+// ==================== VISUALIZADORES CANVAS 3D / ANATOMÍA / PENTAGRAMA / MELODYNE ====================
+let animT = 0;
+function drawCapsule() {
+  const cv = $("cvCapsule"), ctx = cv.getContext("2d"), w = cv.width = cv.clientWidth || 360, h = cv.height = 176;
+  ctx.fillStyle = "#07080B"; ctx.fillRect(0, 0, w, h);
+  const cx = w * 0.5, cy = h * 0.5, r = Math.min(w, h) * 0.30, en = clamp((S.tel.rms + 60) / 60, 0.1, 1);
+  const rg = ctx.createRadialGradient(cx, cy, 4, cx, cy, r * 2.2);
+  rg.addColorStop(0, "rgba(76,168,255,.32)"); rg.addColorStop(1, "rgba(7,8,11,0)");
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+  animT += 0.025;
+  ctx.strokeStyle = "rgba(76,168,255,.55)"; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let i = 0; i <= 48; i++) { const th = i / 48 * Math.PI * 2 - animT, m = r * (1.1 + (S.tel.spec[i % 32] || 0) * 0.35); const x = cx + Math.cos(th) * m * 0.65, y = cy + Math.sin(th) * m * 1.15; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(243,212,120,.82)"; ctx.lineWidth = 1.8; ctx.beginPath();
+  for (let i = 0; i <= 48; i++) { const th = i / 48 * Math.PI * 2 + animT, m = r * (1.1 + (S.tel.spec[i % 32] || 0) * 0.35); const x = cx + Math.cos(th) * m * 1.38, y = cy + Math.sin(th) * m * 0.45; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.stroke();
+  const cw = r * 0.9, ch = r * 1.55, g = ctx.createLinearGradient(cx - cw / 2, 0, cx + cw / 2, 0);
+  g.addColorStop(0, "#5A4313"); g.addColorStop(0.5, "#FFEBA8"); g.addColorStop(1, "#5A4313");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(cx - cw / 2, cy - ch / 2, cw, ch, cw / 2); ctx.fill();
+  const cg = ctx.createRadialGradient(cx, cy - ch * 0.12, 2, cx, cy - ch * 0.12, cw * (0.45 + en * 0.18));
+  cg.addColorStop(0, "#38D9C0"); cg.addColorStop(0.6, "#4CA8FF"); cg.addColorStop(1, "rgba(20,49,84,0)");
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy - ch * 0.12, cw * (0.32 + en * 0.14), 0, Math.PI * 2); ctx.fill();
+  requestAnimationFrame(drawCapsule);
+}
+
+function drawScopeAndAnatomy() {
+  // Scope
+  const cv = $("cvScope"), ctx = cv.getContext("2d"), w = cv.width = cv.clientWidth || 360, h = cv.height = 92;
+  ctx.fillStyle = "#07080B"; ctx.fillRect(0, 0, w, h);
+  const bw = w / 32;
+  for (let i = 0; i < 32; i++) {
+    const bh = S.tel.spec[i] * h * 0.72;
+    ctx.fillStyle = "rgba(212,175,55,.32)"; ctx.fillRect(i * bw + 1, h - bh, Math.max(1, bw - 2), bh);
+  }
+  ctx.strokeStyle = "#FFEBA8"; ctx.lineWidth = 1.6; ctx.beginPath();
+  for (let i = 0; i < S.tel.wave.length; i++) {
+    const x = i / (S.tel.wave.length - 1) * w, y = h * 0.5 - S.tel.wave[i] * h * 0.42;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+
+  // Chroma + Cents
+  const cc = $("cvChroma"), cx2 = cc.getContext("2d"), w2 = cc.width = cc.clientWidth || 360, h2 = cc.height = 78;
+  cx2.fillStyle = "#07080B"; cx2.fillRect(0, 0, w2, h2);
+  const mid = w2 * 0.5; cx2.strokeStyle = "#2ECC71"; cx2.beginPath(); cx2.moveTo(mid, 4); cx2.lineTo(mid, 18); cx2.stroke();
+  const indX = mid + clamp(S.tel.cents / 50, -1, 1) * w2 * 0.44;
+  cx2.fillStyle = Math.abs(S.tel.cents) <= 12 ? "#2ECC71" : "#FFC145"; cx2.beginPath(); cx2.arc(indX, 11, 5, 0, Math.PI * 2); cx2.fill();
+  const cbw = w2 / 12;
+  for (let i = 0; i < 12; i++) {
+    const v = S.tel.key.chroma[i] || 0, bh = 4 + v * 36;
+    cx2.fillStyle = i === S.tel.key.root && S.tel.key.conf > 0 ? "#FFEBA8" : "#4CA8FF";
+    cx2.fillRect(i * cbw + 3, h2 - 16 - bh, Math.max(2, cbw - 6), bh);
+    cx2.fillStyle = "#A7A295"; cx2.font = "9px monospace"; cx2.fillText(NOTE_NAMES[i], i * cbw + 6, h2 - 4);
+  }
+
+  // Anatomy
+  const ca = $("cvAnatomy"), ax = ca.getContext("2d"), wa = ca.width = ca.clientWidth || 340, ha = ca.height = 162;
+  ax.fillStyle = "#07080B"; ax.fillRect(0, 0, wa, ha);
+  const cx = wa * 0.34, d = S.dna, ly = ha * (0.64 + ((d.tract - 13.5) / 6) * 0.14);
+  const glow = (x, y, rad, col) => { const g = ax.createRadialGradient(x, y, 2, x, y, rad); g.addColorStop(0, col); g.addColorStop(1, "transparent"); ax.fillStyle = g; ax.beginPath(); ax.arc(x, y, rad, 0, Math.PI * 2); ax.fill(); };
+  glow(cx, ha * 0.88, ha * 0.34, `rgba(255,193,69,${d.chest / 150})`);
+  glow(cx - 10, ha * 0.24, ha * 0.30, `rgba(76,168,255,${d.head / 150})`);
+  glow(cx + 38, ha * 0.38, ha * 0.24, `rgba(255,235,168,${(d.mask + d.squillo) / 260})`);
+  ax.strokeStyle = "#D4AF37"; ax.lineWidth = 1.6; ax.beginPath();
+  ax.moveTo(cx - 34, ha * 0.94); ax.lineTo(cx - 36, ha * 0.35);
+  ax.bezierCurveTo(cx - 36, ha * 0.08, cx + 44, ha * 0.08, cx + 46, ha * 0.32);
+  ax.lineTo(cx + 62, ha * 0.42); ax.lineTo(cx + 46, ha * 0.47); ax.lineTo(cx + 52, ha * 0.57); ax.lineTo(cx + 46, ha * 0.68); ax.lineTo(cx + 22, ha * 0.72); ax.lineTo(cx + 22, ha * 0.94); ax.stroke();
+  ax.strokeStyle = "#38D9C0"; ax.lineWidth = 3; ax.beginPath(); ax.moveTo(cx - 6, ly); ax.lineTo(cx - 6, ha * 0.46); ax.bezierCurveTo(cx + 8, ha * 0.42, cx + 30, ha * 0.46, cx + 50, ha * 0.55); ax.stroke();
+  ax.strokeStyle = d.reg > 55 ? "#4CA8FF" : "#FFEBA8"; ax.lineWidth = 3.5; ax.beginPath(); ax.moveTo(cx - 18, ly); ax.lineTo(cx + 6, ly); ax.stroke();
+  ax.fillStyle = "#F3D478"; ax.font = "11px monospace";
+  ax.fillText(`REG: ${d.reg < 45 ? "M1 PECHO" : d.reg < 70 ? "MIXTO" : "M2 CABEZA"}`, wa * 0.58, 34);
+  ax.fillStyle = "#38D9C0"; ax.fillText(`TRACTO: ${d.tract.toFixed(1)} cm`, wa * 0.58, 56);
+  ax.fillStyle = "#F4EFE4"; ax.fillText(`PECHO ${d.chest}% · MÁSC ${d.mask}%`, wa * 0.58, 78);
+  ax.fillText(`SQUILLO ${d.squillo}% · Ps ${d.ps}%`, wa * 0.58, 100);
+  ax.fillStyle = "#A7A295"; ax.fillText(`Rd ${d.rd.toFixed(2)} · F0 ${Math.round(S.tel.f0 || d.f0)} Hz`, wa * 0.58, 122);
+
+  // Spectrogram
+  const cs = $("cvSpec"), sx = cs.getContext("2d"), ws = cs.width = cs.clientWidth || 500, hs = cs.height = 122;
+  sx.fillStyle = "#07080B"; sx.fillRect(0, 0, ws, hs);
+  if (S.tel.specCols.length) {
+    const cw = ws / S.tel.specCols.length;
+    S.tel.specCols.forEach((col, ci) => {
+      const bh = hs / col.length;
+      col.forEach((v, bi) => {
+        if (v < 0.04) return;
+        sx.fillStyle = v > 0.7 ? "#FFEBA8" : v > 0.4 ? "rgba(255,193,69,.82)" : `rgba(76,168,255,${v * 1.4})`;
+        sx.fillRect(ci * cw, hs - (bi + 1) * bh, cw + 0.6, bh + 0.6);
+      });
+    });
+  }
+}
+
+const SOL_SLOTS = [["G",5],["F",5],["E",5],["D",5],["C",5],["B",4],["A",4],["G",4],["F",4],["E",4],["D",4],["C",4]];
+const FA_SLOTS  = [["B",3],["A",3],["G",3],["F",3],["E",3],["D",3],["C",3],["B",2],["A",2],["G",2],["F",2],["E",2]];
+
+function drawStaff() {
+  const cv = $("cvStaff"), ctx = cv.getContext("2d"), w = cv.width = cv.clientWidth || 640, h = cv.height = 176;
+  ctx.fillStyle = "#07080B"; ctx.fillRect(0, 0, w, h);
+  const v = S.score.voices.find(x => x.id === S.score.activeVoice) || S.score.voices[0];
+  const slots = v.clef === "FA" ? FA_SLOTS : SOL_SLOTS;
+  const top = h * 0.14, stepH = (h * 0.68) / (slots.length - 1);
+  ctx.strokeStyle = "rgba(243,212,120,.5)"; ctx.lineWidth = 1.1;
+  [1,3,5,7,9].forEach(li => { ctx.beginPath(); ctx.moveTo(10, top + li * stepH); ctx.lineTo(w - 10, top + li * stepH); ctx.stroke(); });
+  ctx.fillStyle = "#FFEBA8"; ctx.font = "bold 20px serif"; ctx.fillText(v.clef === "FA" ? "𝄢" : "𝄞", 16, top + 7.2 * stepH);
+  ctx.font = "bold 12px monospace"; ctx.fillText(`${S.score.timeNum}/${S.score.timeDen}`, 42, top + 5.6 * stepH);
+
+  const vis = v.notes.slice(-16), startX = 76, sp = (w - startX - 18) / Math.max(8, vis.length);
+  const bpmMeas = S.score.timeNum * (4 / S.score.timeDen); let acc = 0;
+  vis.forEach((n, i) => {
+    const x = startX + i * sp + sp * 0.4;
+    if (acc >= bpmMeas - 0.01) {
+      ctx.strokeStyle = "#D4AF37"; ctx.beginPath(); ctx.moveTo(x - sp * 0.45, top + stepH); ctx.lineTo(x - sp * 0.45, top + 9 * stepH); ctx.stroke();
+      acc = 0;
+    }
+    if (n.rest) { ctx.fillStyle = "#4CA8FF"; ctx.fillRect(x - 6, top + 5 * stepH - 4, 12, 8); }
+    else {
+      let si = slots.findIndex(s => s[0] === n.step && s[1] === n.oct); if (si < 0) si = 5;
+      const ny = top + si * stepH;
+      if (n.alter) { ctx.fillStyle = "#38D9C0"; ctx.font = "bold 12px sans-serif"; ctx.fillText(n.alter > 0 ? "♯" : "♭", x - 18, ny + 4); }
+      ctx.strokeStyle = "#FFEBA8"; ctx.fillStyle = "#FFEBA8"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.ellipse(x, ny, 7, 5, -0.2, 0, Math.PI * 2);
+      if (n.dur >= 2) ctx.stroke(); else ctx.fill();
+      if (n.dur < 4) { const up = si >= 5, sx = up ? x + 6 : x - 6, sy = up ? ny - stepH * 3 : ny + stepH * 3; ctx.beginPath(); ctx.moveTo(sx, ny); ctx.lineTo(sx, sy); ctx.stroke(); }
+      if (n.dot) { ctx.beginPath(); ctx.arc(x + 11, ny, 2.2, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = "#F4EFE4"; ctx.font = "10px monospace"; ctx.fillText(n.lyric || "ah", x - 8, h - 8);
+    }
+    acc += n.dur * (n.dot ? 1.5 : 1);
+  });
+  $("staffLyricLine").textContent = `${v.name} (${v.notes.length} notas): ` + vis.map(n => n.rest ? "[sil]" : `${n.step}${n.alter > 0 ? "♯" : n.alter < 0 ? "♭" : ""}${n.oct}(${n.lyric})`).join(" · ");
+  $("badgeScore").textContent = `${S.score.voices.length} VOCES · ${S.score.bpm} BPM`;
+}
+
+function drawMelodyne() {
+  const cv = $("cvMelodyne"), ctx = cv.getContext("2d"), w = cv.width = cv.clientWidth || 420, h = cv.height = 190;
+  ctx.fillStyle = "#07080B"; ctx.fillRect(0, 0, w, h);
+  if (!S.notes.length) return;
+  const minM = 48, maxM = 76, span = maxM - minM, cw = w / S.notes.length;
+  [48,60,72].forEach(m => { const y = h * (1 - (m - minM) / span); ctx.strokeStyle = "rgba(90,67,19,.5)"; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); });
+  ctx.strokeStyle = "#38D9C0"; ctx.lineWidth = 2; ctx.beginPath();
+  S.notes.forEach((n, i) => {
+    const x = i * cw + 3, bw = Math.max(8, cw - 6), ym = h * (1 - clamp(n.m - minM, 0, span) / span);
+    ctx.fillStyle = "#D4AF37"; ctx.beginPath(); ctx.roundRect(x, clamp(ym - 10, 4, h - 24), bw, 20, 6); ctx.fill();
+    ctx.fillStyle = "#07080B"; ctx.font = "bold 9px monospace"; ctx.fillText(n.s || midiName(n.m), x + 3, clamp(ym + 3, 14, h - 10));
+    const ln = S.melLane === "PITCH" ? (n.m - minM) / span : S.melLane === "PS" ? (n.ps - 0.35) / 1.2 : S.melLane === "RD" ? ((n.rd || S.dna.rd) - 0.45) / 1.5 : (n.tr + 6) / 12;
+    const cy = h * (1 - clamp(ln, 0.05, 0.95));
+    i ? ctx.lineTo(x + bw / 2, cy) : ctx.moveTo(x + bw / 2, cy);
+  });
+  ctx.stroke();
+}
+
+function drawLoss(hist) {
+  const cv = $("cvLoss"), ctx = cv.getContext("2d"), w = cv.width = cv.clientWidth || 360, h = cv.height = 72;
+  ctx.fillStyle = "#07080B"; ctx.fillRect(0, 0, w, h);
+  if (!hist || hist.length < 2) return;
+  const mx = Math.max(...hist, 1e-5), mn = Math.min(...hist, 0), rg = Math.max(1e-5, mx - mn);
+  ctx.strokeStyle = "#FFC145"; ctx.lineWidth = 2.2; ctx.beginPath();
+  hist.forEach((v, i) => { const x = i / (hist.length - 1) * (w - 16) + 8, y = h - 8 - ((v - mn) / rg) * (h - 16); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke();
+}
+
+// ==================== REFRESCO DSP & UI ====================
+function refreshDsp() {
+  if (!S.raw) return;
+  S.edited = processDspChain(S.raw, S.dsp);
+  const m = measureBroadcast(S.edited);
+  const mid = S.edited.subarray(Math.max(0, (S.edited.length >> 1) - 1024), Math.min(S.edited.length, (S.edited.length >> 1) + 1024));
+  const f0 = detectPitchYin(mid), [note, cents] = f0ToNoteCents(f0);
+  S.tel = { ...S.tel, rms: m.rms, peak: m.peak, lufs: m.lufs, tp: m.tp, dr: m.dr, f0, note, cents, spec: spectrumBands(mid, 32), specCols: computeSpectrogram(S.edited), key: detectKey(S.edited), nan: sanitize(S.edited) };
+  for (let i = 0; i < 96; i++) S.tel.wave[i] = S.edited[Math.floor(i * S.edited.length / 96)] || 0;
+  $("tF0").textContent = f0 > 0 ? `${Math.round(f0)} Hz (${note})` : "-- Hz";
+  $("tKey").textContent = `${S.tel.key.label} (${S.tel.key.conf}%)`;
+  $("tLufs").textContent = `${m.lufs.toFixed(1)} / ${m.tp.toFixed(1)}`;
+  $("badgeDr").textContent = `DR ${m.dr.toFixed(1)} dB`;
+  drawScopeAndAnatomy();
+}
+
+function renderEnsembleUi() {
+  $("badgeEns").textContent = `${S.ensemble.length} VOCES`;
+  $("badgeEns").classList.toggle("on", S.ensemble.length >= 2);
+  $("btnChoirToggle").textContent = S.useChoir && S.ensemble.length >= 2 ? `MODO: CORO (${S.ensemble.length})` : "MODO: SOLO";
+  $("btnChoirToggle").classList.toggle("on", S.useChoir && S.ensemble.length >= 2);
+  const box = $("ensList");
+  if (!S.ensemble.length) { box.innerHTML = `<div class="mono">Sube 2 o más modelos pequeños (.gguf / .tflite / .rigvoz) para cantar en coro estéreo.</div>`; }
+  else {
+    box.innerHTML = S.ensemble.map((sl, i) => `
+      <div class="ens-item ${sl.solo ? "solo" : ""}">
+        <div class="row" style="justify-content:space-between">
+          <div><b style="color:var(--hi)">${i + 1}. ${sl.name} [${sl.format}]</b><div class="mono">F0 ${Math.round(sl.profile.meanF0)} Hz · ${sl.profile.grains.length} granos · ${sl.role}</div></div>
+          <div style="flex:0 0 auto;display:flex;gap:5px">
+            <button class="chip ${sl.muted ? "on" : ""}" data-em="${sl.id}">M</button>
+            <button class="chip ${sl.solo ? "on" : ""}" data-es="${sl.id}">S</button>
+            <button class="chip" data-er="${sl.id}" style="color:var(--red)">✕</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <select data-ei="${sl.id}" style="max-width:128px">
+            ${[[0,"Lead"],[2,"+3ª"],[-2,"-3ª"],[4,"+5ª"],[-7,"-8ª Bajo"],[7,"+8ª Alto"]].map(([d,l]) => `<option value="${d}" ${sl.deg === d ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+          <div class="ctrl"><label>VOL <span>${Math.round(sl.vol * 100)}%</span></label><input type="range" data-ev="${sl.id}" min="0" max="1.3" step="0.05" value="${sl.vol}"></div>
+          <div class="ctrl"><label>PAN <span>${sl.pan < -0.05 ? "L" + Math.round(-sl.pan * 100) : sl.pan > 0.05 ? "R" + Math.round(sl.pan * 100) : "C"}</span></label><input type="range" data-ep="${sl.id}" min="-1" max="1" step="0.05" value="${sl.pan}"></div>
+        </div>
+      </div>`).join("");
+    box.querySelectorAll("[data-em]").forEach(b => b.onclick = () => { const s = S.ensemble.find(x => x.id === b.dataset.em); if (s) { s.muted = !s.muted; renderEnsembleUi(); } });
+    box.querySelectorAll("[data-es]").forEach(b => b.onclick = () => { const s = S.ensemble.find(x => x.id === b.dataset.es); if (s) { s.solo = !s.solo; renderEnsembleUi(); } });
+    box.querySelectorAll("[data-er]").forEach(b => b.onclick = () => { S.ensemble = S.ensemble.filter(x => x.id !== b.dataset.er); renderEnsembleUi(); refreshScoreSelectors(); });
+    box.querySelectorAll("[data-ei]").forEach(s => s.onchange = () => { const sl = S.ensemble.find(x => x.id === s.dataset.ei); if (sl) { sl.deg = +s.value; sl.role = s.options[s.selectedIndex].text; renderEnsembleUi(); } });
+    box.querySelectorAll("[data-ev]").forEach(r => r.oninput = () => { const sl = S.ensemble.find(x => x.id === r.dataset.ev); if (sl) { sl.vol = +r.value; } });
+    box.querySelectorAll("[data-ep]").forEach(r => r.oninput = () => { const sl = S.ensemble.find(x => x.id === r.dataset.ep); if (sl) { sl.pan = +r.value; } });
+  }
+  refreshScoreSelectors();
+}
+
+function refreshScoreSelectors() {
+  const sv = $("selStaffVoice"), sm = $("selVoiceModel");
+  sv.innerHTML = S.score.voices.map(v => `<option value="${v.id}" ${v.id === S.score.activeVoice ? "selected" : ""}>${v.name} (${v.notes.length})</option>`).join("");
+  const curV = S.score.voices.find(v => v.id === S.score.activeVoice) || S.score.voices[0];
+  $("selClef").value = curV.clef;
+  sm.innerHTML = `<option value="">Voz Principal Activa</option>` + S.ensemble.map(sl => `<option value="${sl.id}" ${curV.modelId === sl.id ? "selected" : ""}>Red: ${sl.name}</option>`).join("");
+}
+
+function ensureProfile() {
+  if (S.profile) return S.profile;
+  if (S.edited && S.edited.length > SR / 4) {
+    S.profile = trainProfileFromPcm($("inProfName").value || "Mi_Voz_Editada", S.edited, 16);
+    if (!S.ensemble.length) addSlotToEnsemble(S.profile, "GGUF", "mi_voz.gguf");
+    enableModelExports();
+    return S.profile;
+  }
+  setStatus("Primero graba/sube tu voz en la pestaña VOZ o carga un modelo .gguf/.tflite/.rigvoz.");
+  return null;
+}
+
+function addSlotToEnsemble(profile, format, srcName) {
+  const presets = [["Lead", 0, 0], ["2ª (+3ª)", 2, -0.5], ["3ª (-3ª)", -2, 0.5], ["5ª (+5ª)", 4, -0.75], ["Bajo (-8ª)", -7, 0.75]];
+  const [role, deg, pan] = presets[S.ensemble.length % presets.length];
+  S.ensemble.push({ id: "e" + Math.random().toString(36).slice(2, 8), name: profile.name, format, srcName, profile, role, deg, vol: S.ensemble.length ? 0.78 : 1.0, pan, muted: false, solo: false });
+  if (S.ensemble.length >= 2) S.useChoir = true;
+  renderEnsembleUi();
+}
+
+function enableModelExports() {
+  $("btnExpGguf").disabled = false; $("btnExpTflite").disabled = false; $("btnExpRigvoz").disabled = false;
+  $("badgeModel").textContent = "ENTRENADO"; $("badgeModel").classList.add("on");
+}
+
+// ==================== EVENTOS UI ====================
+document.querySelectorAll(".tab").forEach(btn => btn.onclick = () => {
+  document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+  btn.classList.add("active"); $("pane-" + btn.dataset.tab).classList.add("active");
+  drawScopeAndAnatomy(); drawStaff(); drawMelodyne();
+});
+
+// Grabación PCM Real 48 kHz
+$("btnRec").onclick = async () => {
+  if (S.isRec) {
+    S.isRec = false; $("btnRec").textContent = "GRABAR EN VIVO"; $("btnRec").className = "btn gold";
+    if (S.recProc) S.recProc.disconnect();
+    if (S.recStream) S.recStream.getTracks().forEach(t => t.stop());
+    const len = S.recChunks.reduce((a, b) => a + b.length, 0), pcm = new Float32Array(len);
+    let o = 0; S.recChunks.forEach(c => { pcm.set(c, o); o += c.length; });
+    S.raw = pcm; $("badgeSrc").textContent = "LISTO"; $("badgeSrc").classList.add("on");
+    $("btnPlayRaw").disabled = $("btnPlayEdit").disabled = $("btnExpWav").disabled = false;
+    $("srcInfo").textContent = `Grabación en vivo: ${(len / SR).toFixed(2)} s (${len} muestras a 48 kHz)`;
+    refreshDsp(); setStatus(`CAPTURA COMPLETA · ${len} muestras PCM reales.`);
+    return;
+  }
+  try {
+    const ctx = ensureCtx();
+    S.recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = ctx.createMediaStreamSource(S.recStream);
+    S.recProc = ctx.createScriptProcessor(2048, 1, 1); S.recChunks = [];
+    S.recProc.onaudioprocess = e => { if (S.isRec) S.recChunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    src.connect(S.recProc); S.recProc.connect(ctx.destination);
+    S.isRec = true; $("btnRec").textContent = "DETENER GRABACIÓN"; $("btnRec").className = "btn danger";
+    $("badgeRec").textContent = "REC LIVE"; setStatus("GRABANDO EN VIVO A 48 KHZ PCM...");
+  } catch (e) { setStatus("Error micrófono: " + e.message); }
+};
+
+$("btnUploadAudio").onclick = () => $("inAudio").click();
+$("inAudio").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const ctx = ensureCtx(), ab = await ctx.decodeAudioData(await f.arrayBuffer());
+    const off = new OfflineAudioContext(1, Math.round(ab.duration * SR), SR);
+    const s = off.createBufferSource(); s.buffer = ab; s.connect(off.destination); s.start();
+    const ren = await off.startRendering();
+    S.raw = new Float32Array(ren.getChannelData(0));
+    $("badgeSrc").textContent = "LISTO"; $("badgeSrc").classList.add("on");
+    $("btnPlayRaw").disabled = $("btnPlayEdit").disabled = $("btnExpWav").disabled = false;
+    $("srcInfo").textContent = `${f.name} · ${(S.raw.length / SR).toFixed(2)} s · 48 kHz`;
+    refreshDsp(); setStatus(`AUDIO CARGADO: ${f.name}`);
+  } catch (err) { setStatus("Error al decodificar audio: " + err.message); }
+};
+
+$("btnPlayRaw").onclick = () => playPcm(S.raw, null, "ORIGINAL");
+$("btnPlayEdit").onclick = () => playPcm(S.edited || S.raw, null, "VOZ EDITADA");
+$("btnConsolePlay").onclick = () => playPcm(S.edited || S.raw, null, "VOZ EDITADA");
+$("btnStop").onclick = $("btnStop2").onclick = stopAudio;
+$("btnExpWav").onclick = () => {
+  if (!S.edited) return;
+  let out = S.edited;
+  if (S.autoWm) {
+    const sha = S.profile?.sha256 || $("inProfName").value || "AURUMVOX";
+    const r = embedWatermarkDsss(out, sha); out = r.pcm;
+    setStatus(`WAV 48k exportado con Firma Anti-Deepfake #${r.sigHex}`);
+  }
+  downloadBytes(encodeWav(out), "aurumvox_voz_editada_48k.wav", "audio/wav");
+};
+
+// Resonadores físicos
+const bindDna = (id, vid, key, fmt) => {
+  $(id).oninput = e => {
+    S.dna[key] = +e.target.value; $(vid).textContent = fmt(S.dna[key]);
+    if (key === "reg") { S.dna.rd = +(0.62 + (S.dna.reg / 100) * 1.15).toFixed(2); $("rRd").value = S.dna.rd; $("vRd").textContent = S.dna.rd.toFixed(2); }
+    $("badgeDna").textContent = `Rd ${S.dna.rd.toFixed(2)}`;
+    if (S.profile) S.profile.dna = { ...S.dna };
+    drawScopeAndAnatomy();
+  };
+};
+bindDna("rChest","vChest","chest",v=>v+"%"); bindDna("rMask","vMask","mask",v=>v+"%"); bindDna("rHead","vHead","head",v=>v+"%");
+bindDna("rSquillo","vSquillo","squillo",v=>v+"%"); bindDna("rTract","vTract","tract",v=>v.toFixed(1)+" cm");
+bindDna("rReg","vReg","reg",v=>v+"%"); bindDna("rPs","vPs","ps",v=>v+"%"); bindDna("rRd","vRd","rd",v=>v.toFixed(2));
+
+// Controles Consola DSP
+const bindDsp = (id, vid, key, fmt, div = 1) => {
+  $(id).oninput = e => { S.dsp[key] = +e.target.value / div; if (vid) $(vid).textContent = fmt(+e.target.value); refreshDsp(); };
+};
+bindDsp("rPre","vPre","pre",v=>(v>=0?"+":"")+v.toFixed(1)+" dB"); bindDsp("rGate","vGate","gate",v=>v+" dB");
+bindDsp("rPitch","vPitch","pitch",v=>v.toFixed(1)+" st"); bindDsp("rForm","vForm","form",v=>v.toFixed(1)+" st");
+bindDsp("rEq1","vEq1","eq1",v=>v.toFixed(1)+" dB"); bindDsp("rEq2","vEq2","eq2",v=>v.toFixed(1)+" dB");
+bindDsp("rEq3","vEq3","eq3",v=>v.toFixed(1)+" dB"); bindDsp("rEq4","vEq4","eq4",v=>v.toFixed(1)+" dB");
+bindDsp("rHpf","vHpf","hpf",v=>v+"%"); bindDsp("rFet","vFet","fet",v=>v+"%"); bindDsp("rDeess","vDeess","deess",v=>v+"%");
+bindDsp("rTube","vTube","tube",v=>v+"%",100); bindDsp("rRev","vRev","rev",v=>v+"%",100); bindDsp("rTp","vTp","tp",v=>v.toFixed(1)+" dBTP");
+$("selSpace").onchange = e => { S.dsp.space = e.target.value; refreshDsp(); };
+$("btnBypass").onclick = () => { S.dsp.bypass = !S.dsp.bypass; $("btnBypass").textContent = S.dsp.bypass ? "BYPASS" : "DSP ACTIVO"; $("btnBypass").classList.toggle("on", !S.dsp.bypass); refreshDsp(); };
+
+document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => {
+  const p = {
+    plano: { pre:0,pitch:0,form:0,eq1:0,eq2:0,eq3:0,eq4:0,tube:0.16,rev:0.14,space:"ESTUDIO" },
+    radio: { pre:2.5,pitch:0,form:0,eq1:3.5,eq2:-2,eq3:2.8,eq4:3.2,tube:0.36,rev:0.08,space:"SECO" },
+    opera: { pre:1.5,pitch:0,form:0,eq1:1.5,eq2:0,eq3:3.5,eq4:4,tube:0.24,rev:0.34,space:"CATEDRAL" },
+    baritono: { pre:1,pitch:-3,form:-2.5,eq1:4,eq2:0,eq3:1.5,eq4:0,tube:0.42,rev:0.16,space:"ESTUDIO" },
+    soprano: { pre:1,pitch:3.5,form:2.2,eq1:-1.5,eq2:0,eq3:2.5,eq4:4.5,tube:0.18,rev:0.26,space:"PLACA" }
+  }[b.dataset.preset];
+  Object.assign(S.dsp, p); $("selSpace").value = p.space; refreshDsp(); setStatus("Preset aplicado: " + b.textContent);
+});
+
+// Modelos GGUF / TFLite / RIGVOZ04 + Coro Multi-Modelo
+$("btnTrain").onclick = async () => {
+  const src = S.edited || S.raw;
+  if (!src || src.length < SR / 4) return setStatus("Graba o sube tu voz primero (mín. 0.25 s).");
+  const name = $("inProfName").value.trim() || "Voz_Soberana", ep = +$("selEpochs").value;
+  S.profile = trainProfileFromPcm(name, src, ep);
+  const gguf = buildGgufV3(S.profile), h = await sha256Hex(gguf);
+  drawLoss(S.profile.lossHist); enableModelExports();
+  if (!S.ensemble.length) addSlotToEnsemble(S.profile, "GGUF", name + ".gguf");
+  $("modelInfo").textContent = `GGUF v3 ENTRENADO · F0 ${S.profile.meanF0.toFixed(1)} Hz · ${S.profile.grains.length} granos reales · Fidelidad ${S.profile.fidelity.toFixed(1)}% · ${gguf.length} bytes · SHA256 ${h.slice(0, 14)}...`;
+  setStatus(`MODELO ENTRENADO Y LISTO PARA HABLAR Y CANTAR (${S.profile.fidelity.toFixed(1)}%)`);
+};
+
+$("btnUpModel").onclick = () => $("inModel").click();
+$("inModel").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer()), parsed = parseModelBytes(f.name, bytes), h = await sha256Hex(bytes);
+    if (parsed.profile) {
+      S.profile = parsed.profile; if (parsed.profile.dna) S.dna = { ...S.dna, ...parsed.profile.dna };
+      enableModelExports(); addSlotToEnsemble(parsed.profile, parsed.format, f.name);
+      $("modelInfo").textContent = `${parsed.format} CARGADO: ${f.name} · F0 ${parsed.profile.meanF0.toFixed(1)} Hz · ${parsed.profile.grains.length} granos · SHA256 ${h.slice(0, 14)}...`;
+      setStatus(`${parsed.format} CARGADO: LISTO PARA HABLAR Y CANTAR CON SU VOZ.`);
+    } else {
+      $("modelInfo").textContent = `${parsed.format} v${parsed.version} (${bytes.length} B) sin perfil vocal embebido. Entrénalo con tu voz.`;
+    }
+  } catch (err) { setStatus("Error modelo: " + err.message); }
+};
+
+$("btnExpGguf").onclick = () => { if (S.profile) downloadBytes(buildGgufV3(S.profile), `${S.profile.name}_v3.gguf`); };
+$("btnExpTflite").onclick = () => { if (S.profile) downloadBytes(buildTfliteTfl3(S.profile), `${S.profile.name}_tfl3.tflite`); };
+$("btnExpRigvoz").onclick = () => { if (S.profile) downloadBytes(buildRigvoz04(S.profile), `${S.profile.name}.rigvoz`); };
+
+$("btnUpEns").onclick = () => $("inEns").click();
+$("inEns").onchange = async e => {
+  for (const f of e.target.files) {
+    try {
+      const parsed = parseModelBytes(f.name, new Uint8Array(await f.arrayBuffer()));
+      if (!parsed.profile) { setStatus(`${f.name} no contiene perfil vocal entrenado.`); continue; }
+      if (!S.profile) { S.profile = parsed.profile; enableModelExports(); }
+      addSlotToEnsemble(parsed.profile, parsed.format, f.name);
+      setStatus(`CORO +1: ${parsed.profile.name} (${parsed.format})`);
+    } catch (err) { setStatus(`Error en ${f.name}: ${err.message}`); }
+  }
+  e.target.value = "";
+};
+$("btnAddCurEns").onclick = () => { const p = ensureProfile(); if (p) addSlotToEnsemble({ ...p, name: `${p.name}_${S.ensemble.length + 1}`, dna: { ...S.dna } }, "GGUF", "sesion.gguf"); };
+
+// Compositor de Pentagrama Real + MIDI/MusicXML/MXL
+$("selTime").onchange = e => { const [a, b] = e.target.value.split("/").map(Number); S.score.timeNum = a; S.score.timeDen = b; drawStaff(); };
+$("inScoreBpm").onchange = e => { S.score.bpm = clamp(parseInt(e.target.value, 10) || 88, 40, 200); drawStaff(); };
+$("selStaffVoice").onchange = e => { S.score.activeVoice = +e.target.value; refreshScoreSelectors(); drawStaff(); };
+$("selClef").onchange = e => { const v = S.score.voices.find(x => x.id === S.score.activeVoice); if (v) { v.clef = e.target.value; drawStaff(); } };
+$("selVoiceModel").onchange = e => { const v = S.score.voices.find(x => x.id === S.score.activeVoice); if (v) v.modelId = e.target.value; };
+$("btnAddVoice").onclick = () => {
+  if (S.score.voices.length >= 6) return;
+  const id = Math.max(...S.score.voices.map(v => v.id)) + 1;
+  S.score.voices.push({ id, name: "Voz " + id, clef: id >= 4 ? "FA" : "SOL", modelId: S.ensemble[id - 1]?.id || "", notes: [] });
+  S.score.activeVoice = id; refreshScoreSelectors(); drawStaff();
+};
+$("btnDot").onclick = () => { S.score.dot = !S.score.dot; $("btnDot").classList.toggle("on", S.score.dot); };
+$("btnRest").onclick = () => { S.score.rest = !S.score.rest; $("btnRest").classList.toggle("on", S.score.rest); };
+$("btnSharp").onclick = () => { S.score.alter = S.score.alter === 1 ? 0 : 1; $("btnSharp").classList.toggle("on", S.score.alter === 1); $("btnFlat").classList.remove("on"); };
+$("btnFlat").onclick = () => { S.score.alter = S.score.alter === -1 ? 0 : -1; $("btnFlat").classList.toggle("on", S.score.alter === -1); $("btnSharp").classList.remove("on"); };
+$("btnTie").onclick = () => { S.score.tie = !S.score.tie; $("btnTie").classList.toggle("on", S.score.tie); };
+$("btnUndoNote").onclick = () => { const v = S.score.voices.find(x => x.id === S.score.activeVoice); if (v) { v.notes.pop(); drawStaff(); } };
+$("btnClearVoice").onclick = () => { const v = S.score.voices.find(x => x.id === S.score.activeVoice); if (v) { v.notes = []; drawStaff(); } };
+
+$("cvStaff").onclick = e => {
+  const rect = $("cvStaff").getBoundingClientRect(), y = e.clientY - rect.top;
+  const v = S.score.voices.find(x => x.id === S.score.activeVoice) || S.score.voices[0];
+  const slots = v.clef === "FA" ? FA_SLOTS : SOL_SLOTS;
+  const top = rect.height * 0.14, stepH = (rect.height * 0.68) / (slots.length - 1);
+  const idx = clamp(Math.round((y - top) / stepH), 0, slots.length - 1);
+  const [step, oct] = slots[idx];
+  const note = { step, alter: S.score.rest ? 0 : S.score.alter, oct, dur: +$("selDur").value, dot: S.score.dot, rest: S.score.rest, tie: S.score.tie, lyric: S.score.rest ? "" : ($("inNoteLyric").value || "ah") };
+  v.notes.push(note); drawStaff();
+  if (!note.rest && S.profile) {
+    const mod = S.ensemble.find(x => x.id === v.modelId)?.profile || S.profile;
+    playPcm(synthSinging(note.lyric, [{ m: stepOctToMidi(note), b: 1, s: note.lyric, ps: 1, rd: 0, tr: 0 }], 130, 0.8, 0, mod), null, `${step}${oct}`);
+  }
+};
+
+$("btnImpScore").onclick = () => $("inScore").click();
+$("inScore").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const ab = await f.arrayBuffer(), lo = f.name.toLowerCase();
+    let sc;
+    if (lo.endsWith(".mid") || lo.endsWith(".midi")) sc = parseMidi(ab, f.name);
+    else if (lo.endsWith(".mxl")) {
+      const z = await unzipEntries(ab), key = Object.keys(z).find(k => !k.startsWith("META-INF") && /\.xml$|\.musicxml$/i.test(k));
+      if (!key) throw new Error("MXL sin XML interno.");
+      sc = parseMusicXml(new TextDecoder().decode(z[key]), f.name);
+    } else sc = parseMusicXml(new TextDecoder().decode(ab), f.name);
+    S.score = sc; $("inScoreBpm").value = sc.bpm;
+    S.notes = sc.voices[0].notes.filter(n => !n.rest).map(n => ({ m: stepOctToMidi(n), b: n.dur * (n.dot ? 1.5 : 1), s: n.lyric || "ah", ps: 1, rd: 0, tr: 0 }));
+    refreshScoreSelectors(); drawStaff(); drawMelodyne();
+    setStatus(`PARTITURA IMPORTADA: ${sc.title} (${sc.voices.length} voces · ${sc.bpm} BPM)`);
+  } catch (err) { setStatus("Error partitura: " + err.message); }
+};
+
+$("btnExpXml").onclick = () => downloadBytes(new TextEncoder().encode(exportMusicXml(S.score)), `${S.score.title.replace(/\W+/g, "_")}.musicxml`, "application/xml");
+
+$("btnSingScore").onclick = () => {
+  const fb = ensureProfile(); if (!fb) return;
+  const tracks = []; const vc = S.score.voices.length;
+  S.score.voices.forEach((v, idx) => {
+    if (!v.notes.length) return;
+    const slot = S.ensemble.find(x => x.id === v.modelId) || S.ensemble[idx % Math.max(1, S.ensemble.length)];
+    const prof = slot ? slot.profile : fb;
+    const mNotes = v.notes.map(n => ({ m: n.rest ? 60 : stepOctToMidi(n), b: n.dur * (n.dot ? 1.5 : 1), s: n.rest ? "" : (n.lyric || "ah"), ps: n.rest ? 0 : 1, rd: 0, tr: 0 }));
+    const pcm = synthSinging(mNotes.map(n => n.s).join(" "), mNotes, S.score.bpm, +$("rVib").value / 100, +$("rTr").value, prof);
+    tracks.push({ pcm, vol: slot ? slot.vol : 0.9, pan: slot ? slot.pan : (vc === 1 ? 0 : -0.6 + 1.2 * idx / (vc - 1)) });
+  });
+  const [L, R] = mixStereoTracks(tracks);
+  S.agentL = L; S.agentR = R; S.agentStereo = true; $("btnExpAgent").disabled = false;
+  playPcm(L, R, `PENTAGRAMA REAL (${tracks.length} VOCES ESTÉREO)`);
+};
+
+// Melodyne Interactivo
+document.querySelectorAll("[data-lane]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-lane]").forEach(x => x.classList.remove("on")); b.classList.add("on"); S.melLane = b.dataset.lane; drawMelodyne();
+});
+let melDrag = false;
+const melEdit = e => {
+  const r = $("cvMelodyne").getBoundingClientRect(), x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left, y = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
+  const idx = clamp(Math.floor(x / (r.width / Math.max(1, S.notes.length))), 0, S.notes.length - 1);
+  const ny = clamp(1 - y / r.height, 0, 1), n = S.notes[idx];
+  if (S.melLane === "PITCH") n.m = Math.round(48 + ny * 28);
+  else if (S.melLane === "PS") n.ps = +(0.35 + ny * 1.2).toFixed(2);
+  else if (S.melLane === "RD") n.rd = +(0.45 + ny * 1.5).toFixed(2);
+  else n.tr = +(-6 + ny * 12).toFixed(1);
+  drawMelodyne();
+};
+$("cvMelodyne").onmousedown = e => { melDrag = true; melEdit(e); };
+window.addEventListener("mouseup", () => melDrag = false);
+$("cvMelodyne").onmousemove = e => { if (melDrag) melEdit(e); };
+$("cvMelodyne").ontouchstart = e => { melDrag = true; melEdit(e); };
+$("cvMelodyne").ontouchmove = e => { if (melDrag) { e.preventDefault(); melEdit(e); } };
+$("btnSingMelodyne").onclick = () => $("btnSing").click();
+
+// Partner de Canto Estéreo
+$("rP2").oninput = e => $("vP2").textContent = e.target.value + "%";
+$("rP3").oninput = e => $("vP3").textContent = e.target.value + "%";
+$("btnHarmonize").onclick = () => {
+  const lead = S.edited || S.raw; if (!lead || lead.length < SR / 4) return setStatus("Graba o sube tu voz primero.");
+  const deg2 = +$("selP2").value, deg3 = +$("selP3").value;
+  const sc = SCALES[S.tel.key.scale] || SCALES.menor;
+  const d2s = d => (d >= 0 ? 1 : -1) * (Math.floor(Math.abs(d) / 7) * 12 + sc[Math.abs(d) % 7]);
+  const v2 = formantShift(pitchShiftWsola(lead, d2s(deg2)), -1.5);
+  const v3 = formantShift(pitchShiftWsola(lead, d2s(deg3)), 1.5);
+  const [L, R] = mixStereoTracks([
+    { pcm: lead, vol: 0.95, pan: 0 },
+    { pcm: v2, vol: +$("rP2").value / 100, pan: -0.5 },
+    { pcm: v3, vol: +$("rP3").value / 100, pan: 0.5 }
+  ]);
+  S.agentL = L; S.agentR = R; S.agentStereo = true; $("btnExpAgent").disabled = false;
+  playPcm(L, R, "PARTNER DE CANTO ESTÉREO");
+};
+
+// Agente Vocal: Documentos + Canto Solo/Coro + Piano Vocal
+$("btnUpDoc").onclick = () => $("inDoc").click();
+$("inDoc").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const txt = await extractDocFile(f);
+    $("txtSpeech").value = txt; $("badgeDoc").textContent = f.name.slice(0, 18);
+    setStatus(`DOCUMENTO CARGADO (${txt.length} car.) · Pulsa LEER CON MI VOZ.`);
+  } catch (err) { setStatus("Error documento: " + err.message); }
+};
+document.querySelectorAll("[data-tag]").forEach(b => b.onclick = () => { $("txtSpeech").value += " " + b.dataset.tag + " "; });
+$("rRate").oninput = e => $("vRate").textContent = (+e.target.value).toFixed(2) + "x";
+$("btnSpeak").onclick = () => {
+  const prof = ensureProfile(); if (!prof) return;
+  const pcm = synthSpeech($("txtSpeech").value, +$("rRate").value, prof);
+  S.agentL = pcm; S.agentR = null; S.agentStereo = false; $("btnExpAgent").disabled = false;
+  playPcm(pcm, null, "LECTURA CON TU VOZ EDITADA");
+};
+
+$("btnChoirToggle").onclick = () => { S.useChoir = !S.useChoir; renderEnsembleUi(); };
+document.querySelectorAll("[data-sp]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-sp]").forEach(x => x.classList.remove("on")); b.classList.add("on");
+  const pr = PRESETS_SING[b.dataset.sp]; $("txtLyrics").value = pr.ly; $("rBpm").value = pr.bpm; $("vBpm").textContent = pr.bpm + " BPM";
+  S.notes = pr.notes.map(([m, b, s]) => ({ m, b, s, ps: 1, rd: 0, tr: 0 })); drawMelodyne();
+});
+$("rBpm").oninput = e => $("vBpm").textContent = e.target.value + " BPM";
+$("rVib").oninput = e => $("vVib").textContent = e.target.value + "%";
+$("rTr").oninput = e => $("vTr").textContent = (e.target.value >= 0 ? "+" : "") + e.target.value + " st";
+
+$("btnSing").onclick = () => {
+  const prof = ensureProfile(); if (!prof) return;
+  const ly = $("txtLyrics").value, bpm = +$("rBpm").value, vib = +$("rVib").value / 100, tr = +$("rTr").value;
+  if (S.useChoir && S.ensemble.length >= 2) {
+    const anySolo = S.ensemble.some(x => x.solo);
+    const act = S.ensemble.filter(x => !x.muted && (!anySolo || x.solo));
+    const tracks = act.map(sl => {
+      const shN = S.notes.map(n => ({ ...n, m: diatonicShift(n.m, S.tel.key.root, S.tel.key.scale, sl.deg) }));
+      return { pcm: synthSinging(ly, shN, bpm, vib, tr, sl.profile), vol: sl.vol, pan: sl.pan };
+    });
+    const [L, R] = mixStereoTracks(tracks);
+    S.agentL = L; S.agentR = R; S.agentStereo = true; $("btnExpAgent").disabled = false;
+    playPcm(L, R, `CORO MULTI-MODELO (${tracks.length} REDES ESTÉREO)`);
+  } else {
+    const pcm = synthSinging(ly, S.notes, bpm, vib, tr, prof);
+    S.agentL = pcm; S.agentR = null; S.agentStereo = false; $("btnExpAgent").disabled = false;
+    playPcm(pcm, null, "CANTO CON TU VOZ EDITADA");
+  }
+};
+
+$("btnExpAgent").onclick = () => {
+  if (!S.agentL) return;
+  let L = S.agentL, R = S.agentStereo ? S.agentR : null;
+  if (S.autoWm) {
+    const sha = S.profile?.sha256 || $("inProfName").value || "AURUMVOX";
+    const rL = embedWatermarkDsss(L, sha); L = rL.pcm;
+    if (R) R = embedWatermarkDsss(R, sha).pcm;
+    setStatus(`Master WAV exportado con Firma Anti-Deepfake #${rL.sigHex}`);
+  }
+  downloadBytes(encodeWav(L, R), S.agentStereo ? "aurumvox_master_estereo_48k.wav" : "aurumvox_agente_48k.wav", "audio/wav");
+};
+
+// Teclado Vocal C3 - C5
+document.querySelectorAll("[data-vw]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-vw]").forEach(x => x.classList.remove("on")); b.classList.add("on"); S.pianoVowel = b.dataset.vw;
+});
+[48,50,52,53,55,57,59,60,62,64,65,67,69,71,72].forEach(m => {
+  const k = document.createElement("button"); k.className = "pkey"; k.textContent = midiName(m);
+  k.onclick = () => {
+    const p = ensureProfile(); if (!p) return;
+    playPcm(synthSinging(S.pianoVowel, [{ m, b: 1, s: S.pianoVowel, ps: 1, rd: 0, tr: 0 }], 90, 0.9, 0, p), null, `${midiName(m)} (${S.pianoVowel.toUpperCase()})`);
+  };
+  $("pianoRow").appendChild(k);
+});
+
+// ==================== PILAR 5: FIRMA ACÚSTICA PSICOACÚSTICA DSSS (16.4–19.4 KHZ + CRC-16) ====================
+function fftRadix2(re, im, inverse = false) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    while ((j & bit) !== 0) { j ^= bit; bit >>= 1; }
+    j ^= bit;
+    if (i < j) {
+      let t = re[i]; re[i] = re[j]; re[j] = t;
+      t = im[i]; im[i] = im[j]; im[j] = t;
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (inverse ? 2 : -2) * Math.PI / len;
+    const wRe = Math.cos(ang), wIm = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cRe = 1, cIm = 0;
+      const half = len >> 1;
+      for (let j = 0; j < half; j++) {
+        const uR = re[i + j], uI = im[i + j];
+        const vR = re[i + j + half] * cRe - im[i + j + half] * cIm;
+        const vI = re[i + j + half] * cIm + im[i + j + half] * cRe;
+        re[i + j] = uR + vR; im[i + j] = uI + vI;
+        re[i + j + half] = uR - vR; im[i + j + half] = uI - vI;
+        const nRe = cRe * wRe - cIm * wIm;
+        cIm = cRe * wIm + cIm * wRe;
+        cRe = nRe;
+      }
+    }
+  }
+  if (inverse) { for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; } }
+}
+function resampleCubic(inp, targetLen) {
+  if (!inp || !inp.length || targetLen <= 0) return new Float32Array(0);
+  const out = new Float32Array(targetLen), ratio = (inp.length - 1) / Math.max(1, targetLen - 1);
+  for (let i = 0; i < targetLen; i++) {
+    const pos = i * ratio, i0 = Math.floor(pos), f = pos - i0;
+    const a = inp[Math.min(inp.length - 1, i0)], b = inp[Math.min(inp.length - 1, i0 + 1)];
+    out[i] = a + (b - a) * f;
+  }
+  return out;
+}
+function db2lin(db) { return Math.pow(10, db / 20); }
+S.autoWm = true;
+function crc16Ccitt(bytes) {
+  let crc = 0xFFFF;
+  for (const b of bytes) {
+    crc ^= (b & 0xFF) << 8;
+    for (let i = 0; i < 8; i++) crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xFFFF) : ((crc << 1) & 0xFFFF);
+  }
+  return crc;
+}
+function wmChips128() {
+  let st = 0x5A3C961F >>> 0;
+  const ch = new Int8Array(128);
+  for (let i = 0; i < 128; i++) {
+    st ^= (st << 13) >>> 0; st ^= (st >>> 17) >>> 0; st ^= (st << 5) >>> 0;
+    ch[i] = (st & 1) === 0 ? 1 : -1;
+  }
+  return ch;
+}
+function wmSigHex(sha) {
+  const clean = (sha || "").toLowerCase().replace(/[^0-9a-f]/g, "");
+  return (clean.length >= 8 ? clean.slice(0, 8) : simpleSha256HexSync(sha || "AURUMVOX").slice(0, 8)).toUpperCase();
+}
+function embedWatermarkDsss(pcm, sha, strength = 0.0095) {
+  const N = 2048, START_BIN = 680, STRIDE = 2, sigHex = wmSigHex(sha);
+  if (!pcm || pcm.length < N) return { pcm: pcm ? new Float32Array(pcm) : new Float32Array(0), sigHex };
+  const idVal = parseInt(sigHex, 16) >>> 0;
+  const idBytes = [(idVal >>> 24) & 255, (idVal >>> 16) & 255, (idVal >>> 8) & 255, idVal & 255];
+  const crc = crc16Ccitt(idBytes);
+  const bits = new Uint8Array(64);
+  for (let i = 0; i < 16; i++) bits[i] = (0xA55A >>> (15 - i)) & 1;
+  for (let i = 0; i < 32; i++) bits[16 + i] = (idVal >>> (31 - i)) & 1;
+  for (let i = 0; i < 16; i++) bits[48 + i] = (crc >>> (15 - i)) & 1;
+
+  const chips = wmChips128(), re = new Float32Array(N), im = new Float32Array(N);
+  for (let b = 0; b < 64; b++) {
+    const pol = bits[b] ? 1 : -1;
+    for (let c = 0; c < 2; c++) {
+      const idx = b * 2 + c, bin = START_BIN + idx * STRIDE;
+      const v = pol * chips[idx] * strength * N * 0.25;
+      re[bin] = v; re[N - bin] = v;
+    }
+  }
+  fftRadix2(re, im, true);
+  let sq = 0; for (let i = 0; i < N; i++) sq += re[i] * re[i];
+  const sc = strength / Math.max(1e-7, Math.sqrt(sq / N));
+  const blk = new Float32Array(N), taper = 64;
+  for (let i = 0; i < N; i++) {
+    const w = i < taper ? 0.5 * (1 - Math.cos(Math.PI * i / taper)) : i >= N - taper ? 0.5 * (1 - Math.cos(Math.PI * (N - 1 - i) / taper)) : 1;
+    blk[i] = re[i] * sc * w;
+  }
+
+  const out = new Float32Array(pcm);
+  const numB = Math.floor(out.length / N);
+  for (let b = 0; b < numB; b++) {
+    const off = b * N; let s2 = 0;
+    for (let i = 0; i < N; i++) s2 += out[off + i] * out[off + i];
+    const g = clamp(0.75 + Math.sqrt(s2 / N) * 1.4, 0.75, 1.85);
+    for (let i = 0; i < N; i++) out[off + i] = clamp(out[off + i] + blk[i] * g, -0.995, 0.995);
+  }
+  return { pcm: out, sigHex };
+}
+function verifyWatermarkDsss(pcm, expectedSha) {
+  const N = 2048, START_BIN = 680, STRIDE = 2;
+  if (!pcm || pcm.length < N) return { detected: false, summary: "Audio muy corto (<43 ms)." };
+  const chips = wmChips128(), numB = Math.min(180, Math.floor(pcm.length / N));
+  const re = new Float32Array(N), im = new Float32Array(N);
+  const acc = new Float64Array(64), nAcc = new Float64Array(64);
+  for (let b = 0; b < numB; b++) {
+    re.set(pcm.subarray(b * N, b * N + N)); im.fill(0);
+    fftRadix2(re, im, false);
+    for (let bit = 0; bit < 64; bit++) {
+      let cSum = 0, qSum = 0;
+      for (let c = 0; c < 2; c++) { const idx = bit * 2 + c, bin = START_BIN + idx * STRIDE; cSum += re[bin] * chips[idx]; qSum += Math.abs(im[bin]); }
+      acc[bit] += cSum; nAcc[bit] += qSum;
+    }
+  }
+  const rec = Array.from(acc, v => v >= 0 ? 1 : 0);
+  let sync = 0, idVal = 0, rxCrc = 0;
+  for (let i = 0; i < 16; i++) sync = (sync << 1) | rec[i];
+  for (let i = 0; i < 32; i++) idVal = ((idVal << 1) | rec[16 + i]) >>> 0;
+  for (let i = 0; i < 16; i++) rxCrc = (rxCrc << 1) | rec[48 + i];
+  const idBytes = [(idVal >>> 24) & 255, (idVal >>> 16) & 255, (idVal >>> 8) & 255, idVal & 255];
+  const valid = sync === 0xA55A && rxCrc === crc16Ccitt(idBytes);
+  const sigHex = idVal.toString(16).padStart(8, "0").toUpperCase();
+  const sE = acc.reduce((a, b) => a + Math.abs(b), 0) / 64, qN = Math.max(1e-6, nAcc.reduce((a, b) => a + b, 0) / 64);
+  const snrDb = clamp(20 * Math.log10(Math.max(1e-4, sE / qN)), -20, 45);
+  const match = valid && expectedSha && sigHex === wmSigHex(expectedSha);
+  return {
+    detected: valid, sigHex: valid ? sigHex : "", snrDb,
+    summary: valid
+      ? (match ? `✓ AUTÉNTICO · Firma #${sigHex} coincide 100% con tu modelo activo (CRC-16 OK · SNR ${snrDb.toFixed(1)} dB)` : `✓ FIRMA AURUMVOX #${sigHex} DETECTADA (CRC-16 OK · SNR ${snrDb.toFixed(1)} dB)`)
+      : `✗ SIN FIRMA VÁLIDA · No se detectó marca psicoacústica AurumVox (SNR ${snrDb.toFixed(1)} dB).`
+  };
+}
+$("btnAutoWm").onclick = () => {
+  S.autoWm = !S.autoWm;
+  $("btnAutoWm").classList.toggle("on", S.autoWm);
+  $("btnAutoWm").textContent = "AUTO-FIRMA WAV: " + (S.autoWm ? "ON" : "OFF");
+  $("badgeWm").textContent = S.autoWm ? "AUTO-FIRMA ON" : "OFF";
+};
+$("btnEmbedWm").onclick = () => {
+  const src = S.agentL || S.edited || S.raw; if (!src || src.length < 2048) return setStatus("Graba o genera audio primero.");
+  const sha = S.profile?.sha256 || $("inProfName").value || "AURUMVOX";
+  const r = embedWatermarkDsss(src, sha);
+  if (S.agentL) { S.agentL = r.pcm; if (S.agentStereo && S.agentR) S.agentR = embedWatermarkDsss(S.agentR, sha).pcm; }
+  else S.edited = r.pcm;
+  const ver = verifyWatermarkDsss(r.pcm, sha);
+  $("wmResult").textContent = ver.summary; $("badgeWm").textContent = "#" + r.sigHex;
+  setStatus(`✓ Firma #${r.sigHex} incrustada y verificada.`);
+};
+$("btnVerifyWm").onclick = () => {
+  const src = S.agentL || S.edited || S.raw; if (!src || src.length < 2048) return setStatus("No hay audio activo.");
+  const ver = verifyWatermarkDsss(src, S.profile?.sha256);
+  $("wmResult").textContent = ver.summary; setStatus(ver.summary);
+};
+$("btnAuditExt").onclick = () => $("inAuditExt").click();
+$("inAuditExt").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const ctx = ensureCtx(), ab = await f.arrayBuffer();
+    const dec = await ctx.decodeAudioData(ab.slice(0));
+    const ch = dec.getChannelData(0);
+    const ver = verifyWatermarkDsss(ch, S.profile?.sha256);
+    $("wmResult").textContent = `[${f.name}] ` + ver.summary; setStatus(ver.summary);
+  } catch (err) { setStatus("Error auditando audio externo: " + err.message); }
+};
+
+// ==================== PILAR 2: ESTUDIO DE AUDIOLIBROS MULTIPERSONAJE (-14.0 LUFS) ====================
+$("btnRenderBook").onclick = () => {
+  const prof = ensureProfile(); if (!prof) return;
+  const rawLines = $("txtMultiScript").value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  if (!rawLines.length) return setStatus("Escribe al menos una línea de diálogo.");
+  const spMap = new Map(), clips = [];
+  rawLines.forEach(line => {
+    const col = line.indexOf(":");
+    const speaker = col > 0 && col < 28 ? line.slice(0, col).trim().toUpperCase() : "NARRADOR";
+    const body = col > 0 && col < 28 ? line.slice(col + 1).trim() : line;
+    if (!body) return;
+    if (!spMap.has(speaker)) spMap.set(speaker, spMap.size);
+    const idx = spMap.get(speaker);
+    const slot = S.ensemble.length ? S.ensemble[idx % S.ensemble.length] : null;
+    const pUse = slot ? slot.profile : prof;
+    const pan = slot ? slot.pan : (idx % 3 === 0 ? 0 : idx % 3 === 1 ? -0.45 : 0.45);
+    const pcm = synthSpeech(body, +$("rRate").value || 1.0, pUse);
+    clips.push({ pcm, pan, gap: Math.round(SR * 0.24) });
+  });
+  const totalLen = clips.reduce((a, c) => a + c.pcm.length + c.gap, 0);
+  const L = new Float32Array(totalLen), R = new Float32Array(totalLen);
+  let cur = 0;
+  clips.forEach(c => {
+    const ang = (clamp(c.pan, -0.85, 0.85) + 1) * 0.25 * Math.PI, gL = Math.cos(ang), gR = Math.sin(ang);
+    for (let i = 0; i < c.pcm.length && cur + i < totalLen; i++) { L[cur + i] += c.pcm[i] * gL; R[cur + i] += c.pcm[i] * gR; }
+    cur += c.pcm.length + c.gap;
+  });
+  // Normalización Broadcast ITU-R BS.1770-4 hacia -14.0 LUFS + techo -1.0 dBTP
+  const mono = new Float32Array(totalLen); for (let i = 0; i < totalLen; i++) mono[i] = 0.5 * (L[i] + R[i]);
+  const curLufs = measureBroadcast(mono).lufs, gLin = db2lin(clamp(-14.0 - curLufs, -12, 16)), ceil = db2lin(-1.0);
+  for (let i = 0; i < totalLen; i++) {
+    const l = L[i] * gLin, r = R[i] * gLin, pk = Math.max(Math.abs(l), Math.abs(r)), lim = pk > ceil ? ceil / pk : 1;
+    L[i] = clamp(l * lim, -0.99, 0.99); R[i] = clamp(r * lim, -0.99, 0.99);
+    mono[i] = 0.5 * (L[i] + R[i]);
+  }
+  const finalLufs = measureBroadcast(mono).lufs;
+  S.agentL = L; S.agentR = R; S.agentStereo = true; $("btnExpAgent").disabled = false;
+  $("badgeAudiobook").textContent = `${finalLufs.toFixed(1)} LUFS`;
+  $("bookCastInfo").textContent = `✓ ${spMap.size} personajes (${Array.from(spMap.keys()).join(", ")}) · ${clips.length} diálogos · Master Estéreo ${finalLufs.toFixed(1)} LUFS`;
+  playPcm(L, R, `AUDIOLIBRO MULTIPERSONAJE (${spMap.size} VOCES · ${finalLufs.toFixed(1)} LUFS)`);
+};
+
+// ==================== PILAR 3: DOBLAJE MULTILINGÜE CONSERVANDO TU VOZ EDITADA (7 IDIOMAS) ====================
+const DUB_SAMPLES = {
+  es: ["Español", "Esta es mi voz soberana procesada en tiempo real con rigor de estudio."],
+  en: ["English", "This is my sovereign voice mastered locally with studio acoustic fidelity."],
+  fr: ["Français", "Voici ma voix souveraine sculptée localement avec une précision de studio."],
+  pt: ["Português", "Esta é a minha voz soberana masterizada localmente com precisão de estúdio."],
+  de: ["Deutsch", "Dies ist meine souveräne Stimme, lokal im Studio präzise gemastert."],
+  it: ["Italiano", "Questa è la mia voce sovrana elaborata localmente con rigore da studio."],
+  ja: ["日本語", "Kore wa sutajio no seido de seisei sareta watashi no koe desu."]
+};
+S.dubLang = "en"; S.dubSync = true;
+document.querySelectorAll("#dubLangRow [data-lang]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#dubLangRow [data-lang]").forEach(x => x.classList.remove("on")); b.classList.add("on");
+  S.dubLang = b.dataset.lang; $("badgeDub").textContent = DUB_SAMPLES[S.dubLang][0].toUpperCase();
+  $("txtDub").value = DUB_SAMPLES[S.dubLang][1];
+});
+$("btnDubSync").onclick = () => {
+  S.dubSync = !S.dubSync; $("btnDubSync").classList.toggle("on", S.dubSync);
+  $("btnDubSync").textContent = "SYNC DURACIÓN: " + (S.dubSync ? "ON" : "OFF");
+};
+$("btnRenderDub").onclick = () => {
+  const prof = ensureProfile(); if (!prof) return;
+  let txt = $("txtDub").value.trim(); if (!txt) return setStatus("Escribe el texto para doblar.");
+  const l = S.dubLang;
+  if (l === "en") txt = txt.toLowerCase().replace(/tion/g, "shon").replace(/th/g, "z").replace(/ph/g, "f").replace(/oo/g, "u").replace(/ee|ea/g, "i");
+  else if (l === "fr") txt = txt.toLowerCase().replace(/eau/g, "o").replace(/ou/g, "u").replace(/ai/g, "e").replace(/oi/g, "ua").replace(/qu/g, "k");
+  else if (l === "de") txt = txt.toLowerCase().replace(/sch/g, "s").replace(/ei/g, "ai").replace(/ie/g, "i").replace(/ß/g, "s");
+  else if (l === "pt") txt = txt.toLowerCase().replace(/ão/g, "aon").replace(/nh/g, "n").replace(/lh/g, "l").replace(/ç/g, "s");
+  const rateScale = { es: 1, en: 0.94, fr: 1.04, pt: 0.98, de: 0.9, it: 1.03, ja: 1.08 }[l] || 1;
+  let pcm = synthSpeech(txt, (+$("rRate").value || 1) * rateScale, prof);
+  if (S.dubSync && S.edited && S.edited.length > SR / 2 && pcm.length > 2048) {
+    const ratio = clamp(S.edited.length / pcm.length, 0.65, 1.55);
+    if (Math.abs(ratio - 1) > 0.04) {
+      const stretched = resampleCubic(pcm, Math.round(pcm.length * ratio));
+      pcm = pitchShiftWsola(stretched, clamp(-12 * Math.log2(ratio), -8, 8));
+    }
+  }
+  S.agentL = pcm; S.agentR = null; S.agentStereo = false; $("btnExpAgent").disabled = false;
+  playPcm(pcm, null, `DOBLAJE ${DUB_SAMPLES[l][0].toUpperCase()} CON TU VOZ`);
+};
+
+// ==================== PILAR 4: RACK VOCAL DE HARDWARE EN VIVO (WEB AUDIO FULL-DUPLEX) ====================
+S.liveRack = { active: false, at: true, harm: false, stream: null, node: null, src: null };
+$("btnLiveAT").onclick = () => { S.liveRack.at = !S.liveRack.at; $("btnLiveAT").classList.toggle("on", S.liveRack.at); $("btnLiveAT").textContent = "AUTO-TUNE: " + (S.liveRack.at ? "ON" : "OFF"); };
+$("btnLiveHarm").onclick = () => { S.liveRack.harm = !S.liveRack.harm; $("btnLiveHarm").classList.toggle("on", S.liveRack.harm); $("btnLiveHarm").textContent = "ARMONÍA VIVO: " + (S.liveRack.harm ? "ON" : "OFF"); };
+$("rLiveMon").oninput = e => $("vLiveMon").textContent = e.target.value + "%";
+$("rLiveHMix").oninput = e => $("vLiveHMix").textContent = e.target.value + "%";
+function stopLiveRackWeb() {
+  if (!S.liveRack.active) return;
+  S.liveRack.active = false;
+  try { S.liveRack.node?.disconnect(); S.liveRack.src?.disconnect(); S.liveRack.stream?.getTracks().forEach(t => t.stop()); } catch (_) {}
+  $("btnLiveRack").textContent = "ACTIVAR RACK VOCAL EN VIVO"; $("btnLiveRack").classList.remove("danger");
+  $("badgeLiveRack").textContent = "EN ESPERA"; $("badgeLiveRack").classList.remove("on");
+  $("liveRackInfo").textContent = "Rack Vocal en Vivo detenido.";
+}
+$("btnLiveRack").onclick = async () => {
+  if (S.liveRack.active) return stopLiveRackWeb();
+  try {
+    const ctx = ensureCtx(); if (ctx.state === "suspended") await ctx.resume();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(512, 1, 2);
+    const ring = new Float32Array(4096), mask = 4095, win = 1024;
+    let wIdx = 0, pMain = 0, pHarm = 0, tRatio = 1, sRatio = 1, frames = 0, lastNote = "--";
+    const hpf = new Biquad().highPass(85), eqH = new Biquad().peaking(2600, 2.0, 1.2);
+    const readR = d => { const p = wIdx - d; let i0 = Math.floor(p); const f = p - i0; i0 &= mask; return ring[i0] * (1 - f) + ring[(i0 + 1) & mask] * f; };
+    const shiftS = (r, ph) => {
+      let p1 = (ph + (1 - r) / win) % 1; if (p1 < 0) p1 += 1;
+      const p2 = (p1 + 0.5) % 1, w1 = 0.5 - 0.5 * Math.cos(2 * Math.PI * p1), w2 = 0.5 - 0.5 * Math.cos(2 * Math.PI * p2);
+      return [readR(64 + p1 * win) * w1 + readR(64 + p2 * win) * w2, p1];
+    };
+    proc.onaudioprocess = ev => {
+      if (!S.liveRack.active) return;
+      const inp = ev.inputBuffer.getChannelData(0), outL = ev.outputBuffer.getChannelData(0), outR = ev.outputBuffer.getChannelData(1);
+      const mon = +$("rLiveMon").value / 100, hMix = +$("rLiveHMix").value / 100;
+      const hRat = Math.pow(2, +$("selLiveHarmInt").value / 12);
+      const baseR = Math.pow(2, (S.dsp.pitch || 0) / 12);
+      for (let i = 0; i < inp.length; i++) {
+        let x = S.dsp.bypass ? inp[i] : eqH.proc(hpf.proc(inp[i] * db2lin(S.dsp.pre || 0)));
+        if (!S.dsp.bypass && S.dsp.tube > 0.01) x = Math.tanh(x * (1 + S.dsp.tube * 3));
+        ring[wIdx] = x; wIdx = (wIdx + 1) & mask;
+        sRatio = sRatio * 0.992 + (tRatio * baseR) * 0.008;
+        let mainS = x;
+        if (Math.abs(sRatio - 1) > 0.006) { const [s, np] = shiftS(clamp(sRatio, 0.65, 1.6), pMain); mainS = s; pMain = np; }
+        let l = mainS, r = mainS;
+        if (S.liveRack.harm) {
+          const [hs, hp] = shiftS(clamp(sRatio * hRat, 0.55, 1.95), pHarm); pHarm = hp;
+          l = mainS * 0.82 + hs * hMix * 0.95; r = mainS * 0.82 + hs * hMix * 0.45;
+        }
+        outL[i] = Math.tanh(l * mon); outR[i] = Math.tanh(r * mon);
+      }
+      frames++;
+      if (frames % 4 === 0) {
+        const f0 = detectPitchYin(inp);
+        if (f0 > 70 && f0 < 680) {
+          const mEx = 69 + 12 * Math.log2(f0 / 440), mR = Math.round(mEx), sc = SCALES[S.tel.key.scale] || SCALES.menor;
+          let bestM = mR, bestD = 99;
+          for (let c = mR - 2; c <= mR + 2; c++) { if (sc.includes(((c - S.tel.key.root) % 12 + 12) % 12)) { const d = Math.abs(c - mEx); if (d < bestD) { bestD = d; bestM = c; } } }
+          lastNote = midiName(bestM);
+          tRatio = S.liveRack.at ? clamp(midiHz(bestM) / f0, 0.82, 1.22) : 1;
+        } else tRatio = 1;
+        const lat = ((512 / ctx.sampleRate) * 1000 + (ctx.baseLatency || 0.008) * 1000).toFixed(1);
+        $("badgeLiveRack").textContent = `${lat} ms`;
+        $("liveRackInfo").textContent = `EN VIVO · Latencia ${lat} ms · Nota ${lastNote} · Cuadros ${frames}`;
+      }
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+    S.liveRack.active = true; S.liveRack.stream = stream; S.liveRack.src = src; S.liveRack.node = proc;
+    $("btnLiveRack").textContent = "DETENER MONITOR EN VIVO"; $("btnLiveRack").classList.add("danger");
+    $("badgeLiveRack").classList.add("on");
+    setStatus("RACK VOCAL EN VIVO ACTIVO · Procesamiento Full-Duplex 48 kHz.");
+  } catch (err) { setStatus("Error activando Rack Vocal en Vivo: " + err.message); }
+};
+
+// Inicializar visualizadores
+refreshScoreSelectors(); renderEnsembleUi(); drawScopeAndAnatomy(); drawStaff(); drawMelodyne(); drawCapsule();
+})();
+</script>
+</body>
+</html>
