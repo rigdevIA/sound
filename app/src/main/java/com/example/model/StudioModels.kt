@@ -116,6 +116,7 @@ data class AudioTelemetry(
     val rdLive: Float = 0.92f,
     val formantsLiveHz: List<Float> = listOf(580f, 1520f, 2580f, 3620f),
     val spectrumBands: List<Float> = List(32) { 0f },
+    val spectrumHistory: List<List<Float>> = emptyList(),
     val spectrogramCols: List<List<Float>> = emptyList(),
     val waveformPreview: List<Float> = List(96) { 0f },
     val keyDetection: KeyDetectionResult = KeyDetectionResult(),
@@ -279,7 +280,8 @@ data class LiveRackTelemetry(
     val outputPeakDb: Float = -60f,
     val liveF0Hz: Float = 0f,
     val correctedNoteLabel: String = "--",
-    val framesProcessed: Long = 0L
+    val framesProcessed: Long = 0L,
+    val spectrumBands: List<Float> = emptyList()
 )
 
 data class WatermarkVerificationResult(
@@ -292,6 +294,23 @@ data class WatermarkVerificationResult(
     val summary: String = "Sin verificar"
 )
 
+enum class ScoreDynamic(val symbol: String, val gain: Float) {
+    PP("pp", 0.52f),
+    P("p", 0.68f),
+    MP("mp", 0.82f),
+    MF("mf", 0.96f),
+    F("f", 1.14f),
+    FF("ff", 1.32f)
+}
+
+enum class ScoreArticulation(val label: String, val symbol: String) {
+    NONE("Normal", ""),
+    STACCATO("Staccato", "·"),
+    ACCENT("Acento", ">"),
+    TENUTO("Tenuto", "—"),
+    FERMATA("Calderón", "𝄐")
+}
+
 data class StaffNote(
     val id: Long,
     val step: Char, // C, D, E, F, G, A, B
@@ -301,7 +320,9 @@ data class StaffNote(
     val dotted: Boolean = false,
     val isRest: Boolean = false,
     val tieNext: Boolean = false,
-    val lyric: String = "ah"
+    val lyric: String = "ah",
+    val dynamic: ScoreDynamic = ScoreDynamic.MF,
+    val articulation: ScoreArticulation = ScoreArticulation.NONE
 ) {
     fun effectiveBeats(): Float = if (dotted) duration.beats * 1.5f else duration.beats
     fun toMidi(): Int {
@@ -321,31 +342,50 @@ data class StaffVoice(
 )
 
 data class StaffScore(
-    val title: String = "Partitura AurumVox",
+    val title: String = "Nocturno en Oro · Partitura Coral",
     val timeNum: Int = 4,
     val timeDen: Int = 4,
     val bpm: Int = 88,
+    val keySignatureFifths: Int = 0, // -7..+7 (sostenidos positivos, bemoles negativos)
     val voices: List<StaffVoice> = listOf(
         StaffVoice(
             id = 1,
-            name = "Voz 1 (Lead)",
+            name = "Soprano / Lead",
             clef = StaffClef.SOL,
             notes = listOf(
-                StaffNote(1L, 'A', 0, 3, NoteDuration.NEGRA, lyric = "O"),
-                StaffNote(2L, 'C', 0, 4, NoteDuration.NEGRA, lyric = "ro"),
-                StaffNote(3L, 'E', 0, 4, NoteDuration.NEGRA, lyric = "vi"),
-                StaffNote(4L, 'D', 0, 4, NoteDuration.NEGRA, lyric = "vo")
+                StaffNote(1L, 'A', 0, 4, NoteDuration.NEGRA, lyric = "O", dynamic = ScoreDynamic.MF),
+                StaffNote(2L, 'C', 0, 5, NoteDuration.NEGRA, lyric = "ro", dynamic = ScoreDynamic.MF),
+                StaffNote(3L, 'E', 0, 5, NoteDuration.CORCHEA, lyric = "vi", dynamic = ScoreDynamic.F),
+                StaffNote(4L, 'D', 0, 5, NoteDuration.CORCHEA, lyric = "vo", dynamic = ScoreDynamic.F),
+                StaffNote(5L, 'C', 0, 5, NoteDuration.NEGRA, lyric = "en", articulation = ScoreArticulation.TENUTO),
+                StaffNote(6L, 'B', 0, 4, NoteDuration.NEGRA, lyric = "la", dynamic = ScoreDynamic.MF),
+                StaffNote(7L, 'A', 0, 4, NoteDuration.BLANCA, lyric = "voz", dynamic = ScoreDynamic.F, articulation = ScoreArticulation.FERMATA)
             )
         ),
         StaffVoice(
             id = 2,
-            name = "Voz 2 (Armonía)",
+            name = "Alto / Armonía",
             clef = StaffClef.SOL,
             notes = listOf(
-                StaffNote(101L, 'C', 0, 4, NoteDuration.NEGRA, lyric = "O"),
-                StaffNote(102L, 'E', 0, 4, NoteDuration.NEGRA, lyric = "ro"),
-                StaffNote(103L, 'G', 0, 4, NoteDuration.NEGRA, lyric = "vi"),
-                StaffNote(104L, 'F', 0, 4, NoteDuration.NEGRA, lyric = "vo")
+                StaffNote(101L, 'E', 0, 4, NoteDuration.NEGRA, lyric = "O", dynamic = ScoreDynamic.MP),
+                StaffNote(102L, 'A', 0, 4, NoteDuration.NEGRA, lyric = "ro", dynamic = ScoreDynamic.MP),
+                StaffNote(103L, 'C', 0, 5, NoteDuration.CORCHEA, lyric = "vi", dynamic = ScoreDynamic.MF),
+                StaffNote(104L, 'B', 0, 4, NoteDuration.CORCHEA, lyric = "vo", dynamic = ScoreDynamic.MF),
+                StaffNote(105L, 'A', 0, 4, NoteDuration.NEGRA, lyric = "en"),
+                StaffNote(106L, 'G', 1, 4, NoteDuration.NEGRA, lyric = "la"),
+                StaffNote(107L, 'E', 0, 4, NoteDuration.BLANCA, lyric = "voz", articulation = ScoreArticulation.FERMATA)
+            )
+        ),
+        StaffVoice(
+            id = 3,
+            name = "Bajo / Tenor",
+            clef = StaffClef.FA,
+            notes = listOf(
+                StaffNote(201L, 'A', 0, 2, NoteDuration.BLANCA, lyric = "O", dynamic = ScoreDynamic.MF),
+                StaffNote(202L, 'C', 0, 3, NoteDuration.NEGRA, lyric = "vi", dynamic = ScoreDynamic.MF),
+                StaffNote(203L, 'D', 0, 3, NoteDuration.NEGRA, lyric = "vo"),
+                StaffNote(204L, 'E', 0, 3, NoteDuration.BLANCA, lyric = "la", dynamic = ScoreDynamic.F),
+                StaffNote(205L, 'A', 0, 2, NoteDuration.BLANCA, lyric = "voz", articulation = ScoreArticulation.FERMATA)
             )
         )
     )

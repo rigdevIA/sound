@@ -332,6 +332,7 @@ object ScoreAndDocEngine {
             timeNum = m.groupValues[1].toIntOrNull()?.coerceIn(2, 12) ?: 4
             timeDen = m.groupValues[2].toIntOrNull()?.coerceIn(2, 16) ?: 4
         }
+        val keyFifths = Regex("<key[^>]*>[\\s\\S]*?<fifths>(-?[0-9]+)</fifths>").find(xml)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(-7, 7) ?: 0
 
         val voices = mutableListOf<StaffVoice>()
         val partRegex = Regex("<part\\s+id=\"([^\"]+)\"[^>]*>([\\s\\S]*?)</part>")
@@ -424,6 +425,7 @@ object ScoreAndDocEngine {
             timeNum = timeNum,
             timeDen = timeDen,
             bpm = globalBpm,
+            keySignatureFifths = keyFifths,
             voices = voices
         )
     }
@@ -646,7 +648,7 @@ object ScoreAndDocEngine {
                     val line = if (v.clef == StaffClef.FA) 4 else 2
                     sb.appendLine("""      <attributes>""")
                     sb.appendLine("""        <divisions>$divisions</divisions>""")
-                    sb.appendLine("""        <key><fifths>0</fifths></key>""")
+                    sb.appendLine("""        <key><fifths>${score.keySignatureFifths}</fifths></key>""")
                     sb.appendLine("""        <time><beats>${score.timeNum}</beats><beat-type>${score.timeDen}</beat-type></time>""")
                     sb.appendLine("""        <clef><sign>$sign</sign><line>$line</line></clef>""")
                     sb.appendLine("""      </attributes>""")
@@ -675,6 +677,16 @@ object ScoreAndDocEngine {
                 if (n.tieNext && !n.isRest) sb.appendLine("""        <tie type="start"/>""")
                 sb.appendLine("""        <type>${n.duration.xmlType}</type>""")
                 if (n.dotted) sb.appendLine("""        <dot/>""")
+                if (!n.isRest && n.articulation != com.example.model.ScoreArticulation.NONE) {
+                    val artTag = when (n.articulation) {
+                        com.example.model.ScoreArticulation.STACCATO -> "<articulations><staccato/></articulations>"
+                        com.example.model.ScoreArticulation.ACCENT -> "<articulations><accent/></articulations>"
+                        com.example.model.ScoreArticulation.TENUTO -> "<articulations><tenuto/></articulations>"
+                        com.example.model.ScoreArticulation.FERMATA -> "<fermata type=\"upright\"/>"
+                        com.example.model.ScoreArticulation.NONE -> ""
+                    }
+                    if (artTag.isNotEmpty()) sb.appendLine("""        <notations>$artTag</notations>""")
+                }
                 if (!n.isRest && n.lyric.isNotBlank()) {
                     sb.appendLine("""        <lyric number="1"><syllabic>single</syllabic><text>${escapeXml(n.lyric)}</text></lyric>""")
                 }

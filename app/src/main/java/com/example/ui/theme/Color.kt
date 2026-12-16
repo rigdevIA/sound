@@ -26,7 +26,21 @@ val LedEmerald = Color(0xFF2ECC71)
 val SapphireGlow = Color(0xFF4CA8FF)
 val SapphireDeep = Color(0xFF143154)
 val CyanTelemetry = Color(0xFF38D9C0)
-val IvoryText = Color(0xFFF4EFE4)
-val PewterText = Color(0xFFA7A295)
-val SlateMuted = Color(0xFF6B6E76)
+val IvoryText = Color(0xFFFAF7F0)
+val PewterText = Color(0xFFCBC4B6)
+val SlateMuted = Color(0xFF838896)
+
+// Modern Glassmorphic Carbon Layers & Bioluminescent Accents
+val GlassCarbonTop = Color(0xF21E2534)
+val GlassCarbonMid = Color(0xF0131823)
+val GlassCarbonBottom = Color(0xF70A0D13)
+val NeonCyanGlow = Color(0xFF4CF0DC)
+
+// Sibelius Concert Parchment Sheet Palette
+val ParchmentPaper = Color(0xFFFAF6EC)
+val ParchmentPaperEdge = Color(0xFFF0E8D4)
+val ParchmentInk = Color(0xFF14161D)
+val ParchmentSubtle = Color(0xFF5A5346)
+val ParchmentGoldAccent = Color(0xFF9E7015)
+
 

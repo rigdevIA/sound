@@ -30,12 +30,16 @@ import androidx.compose.ui.unit.dp
 import com.example.model.ReverbSpace
 import com.example.model.VoiceDspSettings
 import com.example.ui.components.CarbonOutlinedButton
+import com.example.ui.components.DynamicsTransferGraphCanvas
 import com.example.ui.components.GoldPrimaryButton
+import com.example.ui.components.Interactive3DEqualizerCanvas
 import com.example.ui.components.OrnateGoldModuleCard
+import com.example.ui.components.PitchFormantShiftGraphCanvas
 import com.example.ui.components.SpectrogramCanvas
 import com.example.ui.components.StudioPrecisionFader
 import com.example.ui.components.StudioRotaryKnob
 import com.example.ui.components.TelemetryChip
+import com.example.ui.components.TubeAndReverbLiveGraphs
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.Gold24k
@@ -58,6 +62,7 @@ fun ConsoleTab(
     onStopPlayback: () -> Unit
 ) {
     val dsp = state.dspSettings
+    val isLiveAudio = state.isPlaying || state.isRecording || state.liveRackTelemetry.isRunning
 
     Column(
         modifier = Modifier
@@ -66,12 +71,12 @@ fun ConsoleTab(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Módulo 1: Presets Analógicos + Broadcast Metering BS.1770-4 + Bypass
+        // Módulo 1: Consola + Medidores Broadcast BS.1770-4 + Presets + A/B
         OrnateGoldModuleCard(
-            title = "2 · CONSOLA & CHANNEL STRIP 6 ETAPAS",
-            subtitle = "GATE -> HPF/DE-PLOSIVE -> FET+OPTO -> DE-ESSER -> ESPACIO -> LIMITADOR -1 dBTP",
+            title = "Consola Maestra · Channel Strip 6 Etapas",
+            subtitle = "Gate · HPF · EQ 3D · FET+Opto · De-Esser · Espacio · True-Peak -1 dBTP",
             badgeText = if (dsp.bypass) "BYPASS" else "${state.lastDspMs} ms",
-            badgeActive = !dsp.bypass && state.hasAudio
+            badgeActive = !dsp.bypass && (state.hasAudio || isLiveAudio)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -79,8 +84,8 @@ fun ConsoleTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (dsp.bypass) "CADENA DSP EN BYPASS" else "CHANNEL STRIP SOBERANO ACTIVO",
-                    style = MaterialTheme.typography.labelLarge,
+                    text = if (dsp.bypass) "Procesamiento DSP en Bypass" else "Cadena DSP Soberana Activa",
+                    style = MaterialTheme.typography.titleSmall,
                     color = if (dsp.bypass) PewterText else GoldHighlight
                 )
                 Switch(
@@ -98,7 +103,6 @@ fun ConsoleTab(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Medidores Broadcast ITU-R BS.1770-4
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -198,22 +202,75 @@ fun ConsoleTab(
             }
         }
 
-        // Espectrograma F1..F4 (0 - 5.5 kHz)
+        // Módulo 2: ECUALIZADOR 3D INTERACTIVO + FADERS DE PRECISIÓN
         OrnateGoldModuleCard(
-            title = "ESPECTROGRAMA VOCAL (0 – 5.5 KHZ · F1–F4)",
-            subtitle = "VISUALIZACIÓN EN TIEMPO REAL DE ARMÓNICOS Y FORMANTES EDITADOS"
+            title = "Ecualizador 3D & Ondas de Frecuencia en Vivo",
+            subtitle = "Malla 3D reactiva a F0, formantes y espectro real · Arrastra nodos o faders",
+            badgeText = if (isLiveAudio) "LIVE 3D" else "4 BANDAS",
+            badgeActive = isLiveAudio
         ) {
-            SpectrogramCanvas(
-                columns = state.telemetry.spectrogramCols,
-                formantsHz = state.telemetry.formantsLiveHz
+            Interactive3DEqualizerCanvas(
+                dsp = dsp,
+                telemetry = state.telemetry,
+                isLiveActive = isLiveAudio,
+                onUpdateEqBand = { bandIdx, newDb ->
+                    onUpdateDsp { cur ->
+                        when (bandIdx) {
+                            0 -> cur.copy(eqLowDb = newDb)
+                            1 -> cur.copy(eqLowMidDb = newDb)
+                            2 -> cur.copy(eqHighMidDb = newDb)
+                            else -> cur.copy(eqHighDb = newDb)
+                        }
+                    }
+                }
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                StudioPrecisionFader(
+                    label = "CUERPO",
+                    freqTag = "110 Hz",
+                    valueDb = dsp.eqLowDb,
+                    onValueChange = { v -> onUpdateDsp { it.copy(eqLowDb = v) } },
+                    testTagName = "fader_eq_low",
+                    modifier = Modifier.weight(1f)
+                )
+                StudioPrecisionFader(
+                    label = "MED-B",
+                    freqTag = "450 Hz",
+                    valueDb = dsp.eqLowMidDb,
+                    onValueChange = { v -> onUpdateDsp { it.copy(eqLowMidDb = v) } },
+                    testTagName = "fader_eq_lowmid",
+                    modifier = Modifier.weight(1f)
+                )
+                StudioPrecisionFader(
+                    label = "PRESENCIA",
+                    freqTag = "2.6 kHz",
+                    valueDb = dsp.eqHighMidDb,
+                    onValueChange = { v -> onUpdateDsp { it.copy(eqHighMidDb = v) } },
+                    testTagName = "fader_eq_highmid",
+                    modifier = Modifier.weight(1f)
+                )
+                StudioPrecisionFader(
+                    label = "AIRE",
+                    freqTag = "8.0 kHz",
+                    valueDb = dsp.eqHighDb,
+                    onValueChange = { v -> onUpdateDsp { it.copy(eqHighDb = v) } },
+                    testTagName = "fader_eq_high",
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
-        // Módulo A: Preamp + Gate + Pitch WSOLA + Formantes Cepstrales
+        // Módulo 3: Preamp + Gate + Pitch WSOLA + Formantes con Gráfica en Tiempo Real
         OrnateGoldModuleCard(
-            title = "PREAMP · GATE · PITCH WSOLA · FORMANTES",
-            subtitle = "MODIFICACIÓN VOCAL REAL SIN ALTERAR LA DURACIÓN"
+            title = "Afinación WSOLA · Formantes · Preamp & Gate",
+            subtitle = "Gráfica en vivo de desplazamiento espectral sin alterar la duración"
         ) {
+            PitchFormantShiftGraphCanvas(dsp = dsp, telemetry = state.telemetry)
+            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -261,55 +318,16 @@ fun ConsoleTab(
             }
         }
 
-        // Módulo B: Ecualizador Paramétrico de 4 Bandas (Faders Verticales)
+        // Módulo 4: Dinámica, Válvula & Espacios Acústicos con Gráficas en Vivo
         OrnateGoldModuleCard(
-            title = "ECUALIZADOR PARAMÉTRICO · 4 BANDAS",
-            subtitle = "FILTROS IIR BIQUAD RBJ DE MASTERIZACIÓN"
+            title = "Mastering Dinámico · Válvula · Espacios Acústicos",
+            subtitle = "Curva de transferencia en tiempo real + Saturación tanh + Respuesta al Impulso (IR)",
+            badgeText = "GR -${String.format("%.1f", state.telemetry.gainReductionDb)} dB",
+            badgeActive = state.telemetry.gainReductionDb > 0.5f
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                StudioPrecisionFader(
-                    label = "CUERPO",
-                    freqTag = "110 Hz",
-                    valueDb = dsp.eqLowDb,
-                    onValueChange = { v -> onUpdateDsp { it.copy(eqLowDb = v) } },
-                    testTagName = "fader_eq_low",
-                    modifier = Modifier.weight(1f)
-                )
-                StudioPrecisionFader(
-                    label = "MED-B",
-                    freqTag = "450 Hz",
-                    valueDb = dsp.eqLowMidDb,
-                    onValueChange = { v -> onUpdateDsp { it.copy(eqLowMidDb = v) } },
-                    testTagName = "fader_eq_lowmid",
-                    modifier = Modifier.weight(1f)
-                )
-                StudioPrecisionFader(
-                    label = "PRESENCIA",
-                    freqTag = "2.6 kHz",
-                    valueDb = dsp.eqHighMidDb,
-                    onValueChange = { v -> onUpdateDsp { it.copy(eqHighMidDb = v) } },
-                    testTagName = "fader_eq_highmid",
-                    modifier = Modifier.weight(1f)
-                )
-                StudioPrecisionFader(
-                    label = "AIRE",
-                    freqTag = "8.0 kHz",
-                    valueDb = dsp.eqHighDb,
-                    onValueChange = { v -> onUpdateDsp { it.copy(eqHighDb = v) } },
-                    testTagName = "fader_eq_high",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
+            DynamicsTransferGraphCanvas(dsp = dsp, telemetry = state.telemetry)
+            Spacer(modifier = Modifier.height(10.dp))
 
-        // Módulo C: Mastering 6 Etapas (HPF De-Plosive, FET->Opto, De-Esser, Espacio Acústico, True-Peak)
-        OrnateGoldModuleCard(
-            title = "MASTERING SOBERANO · FET/OPTO · DE-ESSER · ESPACIOS",
-            subtitle = "REDUCCIÓN DE GANANCIA: -${String.format("%.1f", state.telemetry.gainReductionDb)} dB · TECHO ${String.format("%.1f", dsp.truePeakCeilingDb)} dBTP"
-        ) {
             val grFraction = (state.telemetry.gainReductionDb / 18f).coerceIn(0f, 1f)
             Box(
                 modifier = Modifier
@@ -374,7 +392,9 @@ fun ConsoleTab(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            TubeAndReverbLiveGraphs(dsp = dsp, telemetry = state.telemetry)
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -424,8 +444,8 @@ fun ConsoleTab(
 
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "ESPACIO ACÚSTICO (REVERB DE CONVOLUCIÓN / SCHROEDER):",
-                style = MaterialTheme.typography.labelSmall,
+                text = "Espacio Acústico (Convolución / Schroeder):",
+                style = MaterialTheme.typography.labelMedium,
                 color = GoldChampagne
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -439,7 +459,7 @@ fun ConsoleTab(
                     FilterChip(
                         selected = dsp.reverbSpace == sp,
                         onClick = { onUpdateDsp { it.copy(reverbSpace = sp) } },
-                        label = { Text(sp.label, style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(sp.label, style = MaterialTheme.typography.labelMedium) },
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = CarbonVoid,
                             selectedContainerColor = Gold24k,
@@ -452,6 +472,18 @@ fun ConsoleTab(
             }
         }
 
+        // Módulo 5: Espectrograma F1..F4 en Tiempo Real (0 - 5.5 kHz)
+        OrnateGoldModuleCard(
+            title = "Espectrograma Vocal (0 – 5.5 kHz · F1–F4)",
+            subtitle = "Mapa térmico de armónicos y guías de formantes vocales"
+        ) {
+            SpectrogramCanvas(
+                columns = state.telemetry.spectrogramCols,
+                formantsHz = state.telemetry.formantsLiveHz
+            )
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
+

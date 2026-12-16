@@ -269,6 +269,7 @@ class AudioIoEngine {
                     } else {
                         targetRatio = 1.0
                     }
+                    val liveSpec = VoiceDspEngine.computeSpectrumBands(analysisBuf, sr, 32)
                     val frameLatencyMs = ((System.nanoTime() - t0) / 1_000_000f) + (frameSize * 1000f / sr)
                     onTelemetry(
                         com.example.model.LiveRackTelemetry(
@@ -278,7 +279,8 @@ class AudioIoEngine {
                             outputPeakDb = peakDb,
                             liveF0Hz = lastF0,
                             correctedNoteLabel = lastNoteLabel,
-                            framesProcessed = framesDone
+                            framesProcessed = framesDone,
+                            spectrumBands = liveSpec
                         )
                     )
                 }

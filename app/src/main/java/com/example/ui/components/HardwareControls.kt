@@ -58,12 +58,17 @@ import com.example.ui.theme.CarbonSurfaceElevated
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.CarbonWeaveDark
 import com.example.ui.theme.CarbonWeaveLight
+import com.example.ui.theme.CyanTelemetry
+import com.example.ui.theme.GlassCarbonBottom
+import com.example.ui.theme.GlassCarbonMid
+import com.example.ui.theme.GlassCarbonTop
 import com.example.ui.theme.Gold24k
 import com.example.ui.theme.GoldBurnished
 import com.example.ui.theme.GoldChampagne
 import com.example.ui.theme.GoldDeepBronze
 import com.example.ui.theme.GoldHighlight
 import com.example.ui.theme.IvoryText
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LedCrimson
 import com.example.ui.theme.LedEmerald
 import com.example.ui.theme.PewterText
@@ -126,23 +131,44 @@ fun OrnateGoldModuleCard(
     content: @Composable () -> Unit
 ) {
     val goldBorderBrush = Brush.linearGradient(
-        colors = listOf(GoldBurnished, GoldChampagne, Gold24k, GoldDeepBronze, GoldChampagne)
+        colors = if (badgeActive) {
+            listOf(Gold24k, GoldHighlight, CyanTelemetry.copy(alpha = 0.65f), GoldChampagne, Gold24k)
+        } else {
+            listOf(GoldBurnished, GoldChampagne.copy(alpha = 0.85f), Gold24k, GoldDeepBronze, GoldChampagne)
+        }
     )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(CarbonSurfaceElevated, CarbonPanel, CarbonChassis)
+                    colors = listOf(GlassCarbonTop, GlassCarbonMid, GlassCarbonBottom)
                 )
             )
-            .border(1.2.dp, goldBorderBrush, RoundedCornerShape(12.dp))
+            .border(1.3.dp, goldBorderBrush, RoundedCornerShape(16.dp))
             .drawBehind {
-                // Filigrana ornamental Art Deco + tornillos dorados en las 4 esquinas
-                val inset = 7.dp.toPx()
-                val arm = 18.dp.toPx()
+                // Brillo especular superior sutil (acabado vidrio ahumado premium)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0x18FFEBA8), Color.Transparent),
+                        startY = 0f,
+                        endY = size.height * 0.24f
+                    )
+                )
+                if (badgeActive) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Gold24k.copy(alpha = 0.12f), Color.Transparent),
+                            center = Offset(size.width * 0.85f, size.height * 0.08f),
+                            radius = size.width * 0.55f
+                        )
+                    )
+                }
+                // Filigrana geométrica moderna + remaches dorados en las 4 esquinas
+                val inset = 8.dp.toPx()
+                val arm = 16.dp.toPx()
                 val stroke = Stroke(width = 1.2.dp.toPx())
                 val corners = listOf(
                     Triple(Offset(inset, inset), 1f, 1f),
@@ -156,28 +182,20 @@ fun OrnateGoldModuleCard(
                         lineTo(pt.x, pt.y)
                         lineTo(pt.x + dx * arm, pt.y)
                     }
-                    drawPath(path, color = Gold24k.copy(alpha = 0.72f), style = stroke)
-                    // Arco ornamental interior
-                    drawLine(
-                        color = GoldChampagne.copy(alpha = 0.45f),
-                        start = Offset(pt.x + dx * 4.dp.toPx(), pt.y + dy * 11.dp.toPx()),
-                        end = Offset(pt.x + dx * 11.dp.toPx(), pt.y + dy * 4.dp.toPx()),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                    // Remache hexagonal / tornillo dorado
+                    drawPath(path, color = Gold24k.copy(alpha = 0.65f), style = stroke)
                     drawCircle(
                         color = GoldDeepBronze,
-                        radius = 3.2.dp.toPx(),
+                        radius = 2.8.dp.toPx(),
                         center = Offset(pt.x + dx * 4.5.dp.toPx(), pt.y + dy * 4.5.dp.toPx())
                     )
                     drawCircle(
-                        color = GoldChampagne,
-                        radius = 1.6.dp.toPx(),
+                        color = GoldHighlight,
+                        radius = 1.3.dp.toPx(),
                         center = Offset(pt.x + dx * 4.5.dp.toPx(), pt.y + dy * 4.5.dp.toPx())
                     )
                 }
             }
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 15.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -185,20 +203,21 @@ fun OrnateGoldModuleCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 14.sp),
-                        color = GoldChampagne,
-                        maxLines = 1,
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp),
+                        color = GoldHighlight,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!subtitle.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                             color = PewterText,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -207,34 +226,34 @@ fun OrnateGoldModuleCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(CarbonVoid)
-                            .border(0.8.dp, if (badgeActive) Gold24k else GoldDeepBronze, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (badgeActive) Color(0xFF14241C) else CarbonVoid)
+                            .border(1.dp, if (badgeActive) LedEmerald.copy(alpha = 0.8f) else GoldDeepBronze, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
                                 .background(if (badgeActive) LedEmerald else GoldBurnished)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                             color = if (badgeActive) GoldHighlight else PewterText
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, Gold24k.copy(alpha = 0.65f), Color.Transparent)
+                            colors = listOf(Color.Transparent, Gold24k.copy(alpha = 0.72f), Color.Transparent)
                         )
                     )
             )
@@ -810,13 +829,27 @@ fun TelemetryChip(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(CarbonVoid)
-            .border(0.8.dp, GoldDeepBronze, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF121620), CarbonVoid))
+            )
+            .border(0.9.dp, GoldDeepBronze.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PewterText, maxLines = 1)
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(text = value, style = MaterialTheme.typography.labelLarge, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = PewterText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFontFamily, fontSize = 13.sp),
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

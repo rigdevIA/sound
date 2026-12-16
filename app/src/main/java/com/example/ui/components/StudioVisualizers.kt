@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,18 +33,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.AudioTelemetry
 import com.example.model.BiomechDna
 import com.example.model.CurveLane
@@ -60,8 +67,10 @@ import com.example.ui.theme.GoldChampagne
 import com.example.ui.theme.GoldDeepBronze
 import com.example.ui.theme.GoldHighlight
 import com.example.ui.theme.IvoryText
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LedCrimson
 import com.example.ui.theme.LedEmerald
+import com.example.ui.theme.NeonCyanGlow
 import com.example.ui.theme.PewterText
 import com.example.ui.theme.SapphireDeep
 import com.example.ui.theme.SapphireGlow
@@ -239,9 +248,11 @@ fun HolographicCapsule3D(
 }
 
 /**
- * Monitor Anatómico Sagital del Tracto Vocal en Vivo:
- * Visualiza resonancia de pecho, longitud de tracto (13.5-19.5 cm), vibración glotal (Rd),
- * máscara nasal, aura Squillo 3 kHz y apertura bucal F1/F2.
+ * Monitor Anatómico 3D de Alta Definición Reactivo en Tiempo Real:
+ * Combina la escultura sagital 3D en cristal obsidiana y filigrana oro 24k con capas
+ * biomecánicas vivas: vibración glotal (F0/Rd), partículas de flujo subglotal (Ps),
+ * halos de resonancia (Pecho, Cabeza, Máscara, Squillo 3kHz) y frentes de onda acústica
+ * proyectados desde los labios en sincronía exacta con el sonido real.
  */
 @Composable
 fun VocalAnatomyMonitor(
@@ -249,109 +260,276 @@ fun VocalAnatomyMonitor(
     telemetry: AudioTelemetry,
     modifier: Modifier = Modifier
 ) {
-    val energy = ((telemetry.rmsDb + 60f) / 60f).coerceIn(0.15f, 1f)
-    Box(
+    val inf = rememberInfiniteTransition(label = "anatomy3d_live")
+    val animPhase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+        label = "airflow_phase"
+    )
+    val glottisPhase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Restart),
+        label = "glottis_vib"
+    )
+
+    val energy = ((telemetry.rmsDb + 58f) / 52f).coerceIn(0.10f, 1.0f)
+    val isSounding = telemetry.rmsDb > -48f || telemetry.detectedF0Hz > 50f
+    val f0Norm = ((telemetry.detectedF0Hz - 80f) / 480f).coerceIn(0f, 1f)
+    val regLbl = when {
+        dna.registerPct < 42f -> "M1 PECHO"
+        dna.registerPct < 68f -> "VOZ MIXTA"
+        else -> "M2 CABEZA"
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(148.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(CarbonVoid)
-            .border(0.9.dp, GoldDeepBronze, RoundedCornerShape(10.dp))
-            .semantics { contentDescription = "Monitor anatómico del tracto vocal y resonadores físicos" }
+            .border(
+                1.2.dp,
+                Brush.linearGradient(listOf(Gold24k, NeonCyanGlow.copy(alpha = 0.65f), GoldHighlight)),
+                RoundedCornerShape(14.dp)
+            )
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            val cx = w * 0.34f
-            val tractNorm = ((dna.tractLengthCm - 13.5f) / 6.0f).coerceIn(0f, 1f)
-            val larynxY = h * (0.64f + tractNorm * 0.14f)
-
-            // 1. Resonador de Pecho (baja frecuencia)
-            val chestAlpha = (dna.chestPct / 100f * 0.65f * energy).coerceIn(0.08f, 0.72f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(VuAmberGlow.copy(alpha = chestAlpha), Color.Transparent),
-                    center = Offset(cx, h * 0.88f),
-                    radius = h * 0.34f
-                ),
-                radius = h * 0.34f,
-                center = Offset(cx, h * 0.88f)
+        // Escenario 3D 4:3 de precisión anatómica
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(4f / 3f)
+                .background(CarbonVoid)
+                .semantics { contentDescription = "Anatomía vocal 3D reactiva en tiempo real al sonido de la voz" }
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.img_vocal_anatomy_3d_1797462451853),
+                contentDescription = "Corte anatómico sagital 3D en cristal obsidiana y oro del tracto vocal",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
             )
 
-            // 2. Resonador de Cabeza / Cráneo
-            val headAlpha = (dna.headPct / 100f * 0.65f * energy).coerceIn(0.08f, 0.70f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(SapphireGlow.copy(alpha = headAlpha), Color.Transparent),
-                    center = Offset(cx - w * 0.03f, h * 0.24f),
-                    radius = h * 0.30f
-                ),
-                radius = h * 0.30f,
-                center = Offset(cx - w * 0.03f, h * 0.24f)
+            // Viñeta de integración periférica suave
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color.Transparent, Color.Transparent, CarbonVoid.copy(alpha = 0.72f))
+                        )
+                    )
             )
 
-            // 3. Máscara Nasal + Squillo 3 kHz
-            val maskAlpha = ((dna.maskPct + dna.squilloPct) / 200f * 0.72f * energy).coerceIn(0.10f, 0.80f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(GoldHighlight.copy(alpha = maskAlpha), Color.Transparent),
-                    center = Offset(cx + w * 0.12f, h * 0.38f),
-                    radius = h * 0.24f
-                ),
-                radius = h * 0.24f,
-                center = Offset(cx + w * 0.12f, h * 0.38f)
-            )
+            // Capa Canvas Reactiva en Tiempo Real (60 FPS)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val tractNorm = ((dna.tractLengthCm - 13.5f) / 6.0f).coerceIn(0f, 1f)
 
-            // Silueta sagital limpia (perfil cabeza + faringe + boca)
-            val profilePath = Path().apply {
-                moveTo(cx - w * 0.11f, h * 0.94f)
-                lineTo(cx - w * 0.12f, h * 0.35f)
-                cubicTo(cx - w * 0.12f, h * 0.08f, cx + w * 0.14f, h * 0.08f, cx + w * 0.15f, h * 0.32f)
-                lineTo(cx + w * 0.20f, h * 0.42f) // Nariz
-                lineTo(cx + w * 0.15f, h * 0.47f)
-                lineTo(cx + w * 0.17f, h * 0.56f) // Labio sup
-                lineTo(cx + w * 0.16f, h * 0.67f) // Mentón
-                lineTo(cx + w * 0.07f, h * 0.72f)
-                lineTo(cx + w * 0.07f, h * 0.94f)
+                val chestPt = Offset(w * 0.49f, h * 0.84f)
+                val larynxPt = Offset(w * 0.54f, h * (0.54f + (tractNorm - 0.5f) * 0.07f))
+                val pharynxPt = Offset(w * 0.53f, h * 0.42f)
+                val maskPt = Offset(w * 0.60f, h * 0.37f)
+                val lipsPt = Offset(w * 0.68f, h * 0.47f)
+                val headPt = Offset(w * 0.48f, h * 0.22f)
+
+                val pulse = 0.85f + 0.15f * sin(animPhase * 2f * PI.toFloat())
+                val liveBoost = if (isSounding) 0.55f + energy * 0.65f else 0.32f * pulse
+
+                // 1. Resonador de Pecho (Ámbar cálido)
+                val chestA = (dna.chestPct / 100f * 0.68f * liveBoost).coerceIn(0.06f, 0.78f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(VuAmberGlow.copy(alpha = chestA), Gold24k.copy(alpha = chestA * 0.4f), Color.Transparent),
+                        center = chestPt,
+                        radius = h * (0.19f + energy * 0.08f)
+                    ),
+                    radius = h * (0.19f + energy * 0.08f),
+                    center = chestPt,
+                    blendMode = BlendMode.Screen
+                )
+
+                // 2. Resonador Craneal / Cabeza (Zafiro bioluminiscente)
+                val headA = (dna.headPct / 100f * 0.70f * liveBoost).coerceIn(0.06f, 0.80f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(SapphireGlow.copy(alpha = headA), NeonCyanGlow.copy(alpha = headA * 0.35f), Color.Transparent),
+                        center = headPt,
+                        radius = h * (0.18f + energy * 0.07f + f0Norm * 0.05f)
+                    ),
+                    radius = h * (0.18f + energy * 0.07f + f0Norm * 0.05f),
+                    center = headPt,
+                    blendMode = BlendMode.Screen
+                )
+
+                // 3. Máscara Nasal & Brillo Squillo 3 kHz (Oro radiante)
+                val maskA = ((dna.maskPct * 0.55f + dna.squilloPct * 0.45f) / 100f * 0.78f * liveBoost).coerceIn(0.08f, 0.85f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(GoldHighlight.copy(alpha = maskA), Gold24k.copy(alpha = maskA * 0.4f), Color.Transparent),
+                        center = maskPt,
+                        radius = h * (0.13f + energy * 0.06f)
+                    ),
+                    radius = h * (0.13f + energy * 0.06f),
+                    center = maskPt,
+                    blendMode = BlendMode.Screen
+                )
+
+                // 4. Partículas bioluminiscentes de flujo aéreo subglotal (Tráquea -> Laringe -> Faringe -> Boca/Nariz)
+                val particleCount = 10
+                val psSpeed = 0.65f + (dna.supportPs / 100f) * 0.9f
+                for (i in 0 until particleCount) {
+                    val t = ((animPhase * psSpeed + i.toFloat() / particleCount) % 1f)
+                    val pt = when {
+                        t < 0.38f -> {
+                            val u = t / 0.38f
+                            Offset(
+                                chestPt.x + (larynxPt.x - chestPt.x) * u,
+                                chestPt.y + (larynxPt.y - chestPt.y) * u
+                            )
+                        }
+                        t < 0.68f -> {
+                            val u = (t - 0.38f) / 0.30f
+                            Offset(
+                                larynxPt.x + (pharynxPt.x - larynxPt.x) * u,
+                                larynxPt.y + (pharynxPt.y - larynxPt.y) * u
+                            )
+                        }
+                        else -> {
+                            val u = (t - 0.68f) / 0.32f
+                            val dest = if (i % 3 == 0) maskPt else lipsPt
+                            Offset(
+                                pharynxPt.x + (dest.x - pharynxPt.x) * u,
+                                pharynxPt.y + (dest.y - pharynxPt.y) * u
+                            )
+                        }
+                    }
+                    val pAlpha = (sin(t * PI).toFloat() * (0.35f + energy * 0.65f)).coerceIn(0.10f, 0.95f)
+                    drawCircle(
+                        color = NeonCyanGlow.copy(alpha = pAlpha),
+                        radius = (2.2f + energy * 2.2f).dp.toPx(),
+                        center = pt,
+                        blendMode = BlendMode.Screen
+                    )
+                }
+
+                // 5. Vibración glotal en vivo (pliegues vocales en la laringe)
+                val isM2 = dna.registerPct > 55f
+                val glotColor = if (isM2) NeonCyanGlow else GoldHighlight
+                val vibAmp = (1.5f + energy * 5.5f * (1.3f - (dna.rd - 0.45f) * 0.35f)).coerceIn(1.5f, 8.5f).dp.toPx()
+                val glotPath = Path()
+                val glotW = w * 0.075f
+                for (k in 0..16) {
+                    val u = k / 16f
+                    val gx = larynxPt.x - glotW * 0.5f + u * glotW
+                    val gy = larynxPt.y + sin(u * PI * 2.0 + glottisPhase * (1.5 + f0Norm * 2.5)).toFloat() * vibAmp * sin(u * PI).toFloat()
+                    if (k == 0) glotPath.moveTo(gx, gy) else glotPath.lineTo(gx, gy)
+                }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glotColor.copy(alpha = 0.45f * liveBoost), Color.Transparent),
+                        center = larynxPt,
+                        radius = h * 0.09f
+                    ),
+                    radius = h * 0.09f,
+                    center = larynxPt,
+                    blendMode = BlendMode.Screen
+                )
+                drawPath(
+                    path = glotPath,
+                    color = glotColor,
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // 6. Ondas acústicas concéntricas proyectadas desde los labios en tiempo real
+                val waveRings = 4
+                val specPeak = telemetry.spectrumBands.maxOrNull() ?: 0f
+                val waveEnergy = max(energy, specPeak).coerceIn(0.12f, 1.0f)
+                for (rIdx in 0 until waveRings) {
+                    val prog = ((animPhase + rIdx.toFloat() / waveRings) % 1f)
+                    val radius = (12.dp.toPx() + prog * (w * 0.28f))
+                    val alpha = ((1f - prog) * (if (isSounding) 0.85f * waveEnergy else 0.25f)).coerceIn(0.03f, 0.88f)
+                    val arcCol = if (rIdx % 2 == 0) GoldHighlight else NeonCyanGlow
+                    drawArc(
+                        color = arcCol.copy(alpha = alpha),
+                        startAngle = -38f,
+                        sweepAngle = 76f,
+                        useCenter = false,
+                        topLeft = Offset(lipsPt.x - radius, lipsPt.y - radius),
+                        size = Size(radius * 2f, radius * 2f),
+                        style = Stroke(width = (2.4f - prog * 1.3f).dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
             }
-            drawPath(profilePath, color = Gold24k.copy(alpha = 0.82f), style = Stroke(width = 1.6.dp.toPx()))
 
-            // Conducto faringe -> cavidad oral
-            val tractPath = Path().apply {
-                moveTo(cx - w * 0.02f, larynxY)
-                lineTo(cx - w * 0.02f, h * 0.46f)
-                cubicTo(cx + w * 0.02f, h * 0.42f, cx + w * 0.10f, h * 0.46f, cx + w * 0.16f, h * 0.55f)
+            // Etiqueta flotante superior izquierda (Registro y Estado Vivo)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(CarbonVoid.copy(alpha = 0.78f))
+                    .border(0.8.dp, if (isSounding) NeonCyanGlow else GoldDeepBronze, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isSounding) "● ACTIVO · $regLbl" else "○ $regLbl",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    color = if (isSounding) NeonCyanGlow else GoldHighlight
+                )
             }
-            drawPath(tractPath, color = CyanTelemetry.copy(alpha = 0.85f), style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round))
 
-            // Pliegues vocales (glotis) coloreados por registro M1 (oro) ↔ M2 (zafiro)
-            val isM2 = dna.registerPct > 55f
-            val glotColor = if (isM2) SapphireGlow else GoldHighlight
-            drawLine(
-                color = glotColor,
-                start = Offset(cx - w * 0.055f, larynxY),
-                end = Offset(cx + w * 0.015f, larynxY),
-                strokeWidth = 3.5.dp.toPx(),
-                cap = StrokeCap.Round
-            )
+            // Etiqueta flotante superior derecha (F0 en vivo)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(CarbonVoid.copy(alpha = 0.78f))
+                    .border(0.8.dp, GoldDeepBronze, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (telemetry.detectedF0Hz > 40f) {
+                        "${telemetry.detectedF0Hz.toInt()} Hz · ${telemetry.pitchNoteLabel}"
+                    } else {
+                        "Tracto ${String.format("%.1f", dna.tractLengthCm)} cm"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    color = GoldHighlight
+                )
+            }
         }
 
-        // Columna derecha de lectura biomecánica en vivo
-        Column(
+        // Tira inferior de telemetría biomecánica clara y legible (sin encimar el arte)
+        val f1 = telemetry.formantsLiveHz.getOrElse(0) { 580f }.toInt()
+        val f2 = telemetry.formantsLiveHz.getOrElse(1) { 1520f }.toInt()
+        Row(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 12.dp, top = 8.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-            horizontalAlignment = Alignment.End
+                .fillMaxWidth()
+                .background(CarbonChassis)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val regLbl = if (dna.registerPct < 45f) "M1 PECHO" else if (dna.registerPct < 70f) "MIXTO" else "M2 CABEZA"
-            Text("REGISTRO: $regLbl", style = MaterialTheme.typography.labelSmall, color = GoldHighlight)
-            Text("TRACTO: ${String.format("%.1f", dna.tractLengthCm)} cm", style = MaterialTheme.typography.labelSmall, color = CyanTelemetry)
-            Text("PECHO ${dna.chestPct.toInt()}% · MÁSC ${dna.maskPct.toInt()}%", style = MaterialTheme.typography.labelSmall, color = IvoryText)
-            Text("SQUILLO 3k: ${dna.squilloPct.toInt()}% · Ps ${dna.supportPs.toInt()}", style = MaterialTheme.typography.labelSmall, color = GoldChampagne)
-            val f1 = telemetry.formantsLiveHz.getOrElse(0) { 580f }.toInt()
-            val f2 = telemetry.formantsLiveHz.getOrElse(1) { 1520f }.toInt()
-            Text("F1 ${f1}Hz · F2 ${f2}Hz", style = MaterialTheme.typography.labelSmall, color = PewterText)
+            TelemetryChip(
+                label = "PECHO / CABEZA",
+                value = "${dna.chestPct.toInt()}% · ${dna.headPct.toInt()}%",
+                accent = VuAmberGlow,
+                modifier = Modifier.weight(1f)
+            )
+            TelemetryChip(
+                label = "MÁSC / SQUILLO",
+                value = "${dna.maskPct.toInt()}% · ${dna.squilloPct.toInt()}%",
+                accent = GoldHighlight,
+                modifier = Modifier.weight(1f)
+            )
+            TelemetryChip(
+                label = "FORMANTES F1/F2",
+                value = "${f1} · ${f2}Hz",
+                accent = NeonCyanGlow,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

@@ -24,6 +24,8 @@ import com.example.model.LoadedModelInfo
 import com.example.model.MelodyNote
 import com.example.model.ModelFormat
 import com.example.model.NoteDuration
+import com.example.model.ScoreArticulation
+import com.example.model.ScoreDynamic
 import com.example.model.SingingPreset
 import com.example.model.SpeechEngineMode
 import com.example.model.StaffClef
@@ -82,12 +84,15 @@ data class StudioUiState(
     val selectedCurveLane: CurveLane = CurveLane.PITCH,
     val staffScore: StaffScore = StaffScore(),
     val selectedStaffVoiceId: Int = 1,
+    val selectedStaffNoteId: Long? = null,
     val selectedNoteDuration: NoteDuration = NoteDuration.NEGRA,
     val selectedNoteDotted: Boolean = false,
     val selectedNoteRest: Boolean = false,
     val selectedNoteAlter: Int = 0,
     val selectedNoteTie: Boolean = false,
     val selectedNoteLyric: String = "ah",
+    val selectedNoteDynamic: ScoreDynamic = ScoreDynamic.MF,
+    val selectedNoteArticulation: ScoreArticulation = ScoreArticulation.NONE,
     val partnerInterval2: Int = 2, // +3ª diatónica
     val partnerInterval3: Int = -2, // -3ª diatónica
     val partnerLeadVol: Float = 0.95f,
@@ -154,6 +159,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     // 1. CAPTURA Y EDICIÓN DE VOZ REAL (48 kHz FLOAT32)
     // =========================================================================
 
+    private fun pushSpectrumHistory(prev: List<List<Float>>, frame: List<Float>): List<List<Float>> {
+        if (frame.isEmpty()) return prev
+        val next = prev.takeLast(13) + listOf(frame)
+        return next
+    }
+
     fun startLiveRecording() {
         if (_uiState.value.isRecording) return
         stopPlayback()
@@ -176,6 +187,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                                 pitchNoteLabel = noteLabel,
                                 pitchCents = cents,
                                 spectrumBands = spec,
+                                spectrumHistory = pushSpectrumHistory(state.telemetry.spectrumHistory, spec),
                                 waveformPreview = wave,
                                 durationSec = dur,
                                 sampleRate = VoiceDspEngine.TARGET_SAMPLE_RATE
@@ -296,6 +308,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val lpc = VoiceDspEngine.computeLpcLevinsonDurbin(midSlice, 16)
         val formants = VoiceDspEngine.extractFormantsFromLpc(lpc, sampleRate)
 
+        val historySeed = if (spectrogram.isNotEmpty()) {
+            spectrogram.takeLast(14).map { col ->
+                List(32) { b ->
+                    val idx = ((b.toFloat() / 31f) * (col.size - 1)).toInt().coerceIn(0, col.lastIndex)
+                    col[idx]
+                }
+            }
+        } else {
+            List(10) { spec }
+        }
+
         _uiState.update { state ->
             state.copy(
                 lastDspMs = res.processingTimeMs,
@@ -313,6 +336,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     rdLive = dna.rd,
                     formantsLiveHz = formants.toList(),
                     spectrumBands = spec,
+                    spectrumHistory = historySeed,
                     spectrogramCols = spectrogram,
                     waveformPreview = wave,
                     keyDetection = keyDet,
@@ -368,7 +392,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                                 detectedF0Hz = if (f0 > 0f) f0 else state.telemetry.detectedF0Hz,
                                 pitchNoteLabel = if (f0 > 0f) nLbl else state.telemetry.pitchNoteLabel,
                                 pitchCents = if (f0 > 0f) cts else state.telemetry.pitchCents,
-                                spectrumBands = spec
+                                spectrumBands = spec,
+                                spectrumHistory = pushSpectrumHistory(state.telemetry.spectrumHistory, spec)
                             )
                         )
                     }
@@ -401,7 +426,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                                 detectedF0Hz = if (f0 > 0f) f0 else state.telemetry.detectedF0Hz,
                                 pitchNoteLabel = if (f0 > 0f) nLbl else state.telemetry.pitchNoteLabel,
                                 pitchCents = if (f0 > 0f) cts else state.telemetry.pitchCents,
-                                spectrumBands = spec
+                                spectrumBands = spec,
+                                spectrumHistory = pushSpectrumHistory(state.telemetry.spectrumHistory, spec)
                             )
                         )
                     }
@@ -828,7 +854,201 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectStaffVoice(voiceId: Int) {
-        _uiState.update { it.copy(selectedStaffVoiceId = voiceId) }
+        _uiState.update { it.copy(selectedStaffVoiceId = voiceId, selectedStaffNoteId = null) }
+    }
+
+    fun selectStaffNote(voiceId: Int, noteId: Long?) {
+        _uiState.update { cur ->
+            val note = cur.staffScore.voices.firstOrNull { it.id == voiceId }?.notes?.firstOrNull { it.id == noteId }
+            cur.copy(
+                selectedStaffVoiceId = voiceId,
+                selectedStaffNoteId = noteId,
+                selectedNoteDuration = note?.duration ?: cur.selectedNoteDuration,
+                selectedNoteDotted = note?.dotted ?: cur.selectedNoteDotted,
+                selectedNoteAlter = note?.alter ?: cur.selectedNoteAlter,
+                selectedNoteTie = note?.tieNext ?: cur.selectedNoteTie,
+                selectedNoteDynamic = note?.dynamic ?: cur.selectedNoteDynamic,
+                selectedNoteArticulation = note?.articulation ?: cur.selectedNoteArticulation,
+                selectedNoteLyric = note?.lyric?.ifBlank { cur.selectedNoteLyric } ?: cur.selectedNoteLyric
+            )
+        }
+    }
+
+    fun updateSelectedStaffNote(transform: (StaffNote) -> StaffNote) {
+        val state = _uiState.value
+        val targetId = state.selectedStaffNoteId ?: return
+        _uiState.update { cur ->
+            val updatedVoices = cur.staffScore.voices.map { v ->
+                if (v.id == cur.selectedStaffVoiceId) {
+                    v.copy(notes = v.notes.map { n -> if (n.id == targetId) transform(n) else n })
+                } else v
+            }
+            cur.copy(staffScore = cur.staffScore.copy(voices = updatedVoices))
+        }
+    }
+
+    fun deleteSelectedStaffNote() {
+        val targetId = _uiState.value.selectedStaffNoteId ?: return
+        _uiState.update { cur ->
+            val updatedVoices = cur.staffScore.voices.map { v ->
+                if (v.id == cur.selectedStaffVoiceId) v.copy(notes = v.notes.filterNot { it.id == targetId }) else v
+            }
+            cur.copy(
+                staffScore = cur.staffScore.copy(voices = updatedVoices),
+                selectedStaffNoteId = null
+            )
+        }
+    }
+
+    fun shiftSelectedNoteStep(deltaStep: Int) {
+        val stepsOrder = listOf('C', 'D', 'E', 'F', 'G', 'A', 'B')
+        var auditioned: StaffNote? = null
+        updateSelectedStaffNote { n ->
+            if (n.isRest) n else {
+                val curIdx = stepsOrder.indexOf(n.step.uppercaseChar()).coerceAtLeast(0)
+                val linear = n.octave * 7 + curIdx + deltaStep
+                val clamped = linear.coerceIn(2 * 7, 6 * 7 + 2)
+                val newOct = clamped / 7
+                val newStep = stepsOrder[clamped.mod(7)]
+                val next = n.copy(step = newStep, octave = newOct)
+                auditioned = next
+                next
+            }
+        }
+        auditioned?.let { auditionStaffNote(it) }
+    }
+
+    fun setScoreKeySignature(fifths: Int) {
+        _uiState.update { cur ->
+            cur.copy(staffScore = cur.staffScore.copy(keySignatureFifths = fifths.coerceIn(-7, 7)))
+        }
+    }
+
+    fun setStaffDynamicAndArticulation(dynamic: ScoreDynamic, articulation: ScoreArticulation) {
+        _uiState.update { cur ->
+            val selId = cur.selectedStaffNoteId
+            val voices = if (selId != null) {
+                cur.staffScore.voices.map { v ->
+                    if (v.id == cur.selectedStaffVoiceId) {
+                        v.copy(notes = v.notes.map { n ->
+                            if (n.id == selId) n.copy(dynamic = dynamic, articulation = articulation) else n
+                        })
+                    } else v
+                }
+            } else cur.staffScore.voices
+            cur.copy(
+                selectedNoteDynamic = dynamic,
+                selectedNoteArticulation = articulation,
+                staffScore = cur.staffScore.copy(voices = voices)
+            )
+        }
+    }
+
+    fun applyScoreTemplate(templateId: String) {
+        val voices = when (templateId) {
+            "satb" -> listOf(
+                StaffVoice(1, "Soprano", StaffClef.SOL, _uiState.value.ensemble.getOrNull(0)?.id, listOf(
+                    StaffNote(nextStaffNoteId++, 'C', 0, 5, NoteDuration.NEGRA, lyric = "Luz", dynamic = ScoreDynamic.MF),
+                    StaffNote(nextStaffNoteId++, 'D', 0, 5, NoteDuration.NEGRA, lyric = "de"),
+                    StaffNote(nextStaffNoteId++, 'E', 0, 5, NoteDuration.BLANCA, lyric = "sol", dynamic = ScoreDynamic.F),
+                    StaffNote(nextStaffNoteId++, 'F', 0, 5, NoteDuration.CORCHEA, lyric = "en"),
+                    StaffNote(nextStaffNoteId++, 'E', 0, 5, NoteDuration.CORCHEA, lyric = "la"),
+                    StaffNote(nextStaffNoteId++, 'D', 0, 5, NoteDuration.NEGRA, lyric = "voz"),
+                    StaffNote(nextStaffNoteId++, 'C', 0, 5, NoteDuration.BLANCA, lyric = "hoy", articulation = ScoreArticulation.FERMATA)
+                )),
+                StaffVoice(2, "Contralto", StaffClef.SOL, _uiState.value.ensemble.getOrNull(1)?.id, listOf(
+                    StaffNote(nextStaffNoteId++, 'G', 0, 4, NoteDuration.NEGRA, lyric = "Luz", dynamic = ScoreDynamic.MP),
+                    StaffNote(nextStaffNoteId++, 'G', 0, 4, NoteDuration.NEGRA, lyric = "de"),
+                    StaffNote(nextStaffNoteId++, 'C', 0, 5, NoteDuration.BLANCA, lyric = "sol", dynamic = ScoreDynamic.MF),
+                    StaffNote(nextStaffNoteId++, 'A', 0, 4, NoteDuration.NEGRA, lyric = "en"),
+                    StaffNote(nextStaffNoteId++, 'B', 0, 4, NoteDuration.NEGRA, lyric = "voz"),
+                    StaffNote(nextStaffNoteId++, 'G', 0, 4, NoteDuration.BLANCA, lyric = "hoy", articulation = ScoreArticulation.FERMATA)
+                )),
+                StaffVoice(3, "Tenor", StaffClef.FA, _uiState.value.ensemble.getOrNull(2)?.id, listOf(
+                    StaffNote(nextStaffNoteId++, 'E', 0, 3, NoteDuration.BLANCA, lyric = "Luz", dynamic = ScoreDynamic.MF),
+                    StaffNote(nextStaffNoteId++, 'G', 0, 3, NoteDuration.BLANCA, lyric = "sol"),
+                    StaffNote(nextStaffNoteId++, 'F', 0, 3, NoteDuration.NEGRA, lyric = "la"),
+                    StaffNote(nextStaffNoteId++, 'G', 0, 3, NoteDuration.NEGRA, lyric = "voz"),
+                    StaffNote(nextStaffNoteId++, 'E', 0, 3, NoteDuration.BLANCA, lyric = "hoy", articulation = ScoreArticulation.FERMATA)
+                )),
+                StaffVoice(4, "Bajo", StaffClef.FA, _uiState.value.ensemble.getOrNull(3)?.id, listOf(
+                    StaffNote(nextStaffNoteId++, 'C', 0, 3, NoteDuration.BLANCA, lyric = "Luz", dynamic = ScoreDynamic.MF),
+                    StaffNote(nextStaffNoteId++, 'C', 0, 3, NoteDuration.BLANCA, lyric = "sol"),
+                    StaffNote(nextStaffNoteId++, 'F', 0, 2, NoteDuration.NEGRA, lyric = "la"),
+                    StaffNote(nextStaffNoteId++, 'G', 0, 2, NoteDuration.NEGRA, lyric = "voz"),
+                    StaffNote(nextStaffNoteId++, 'C', 0, 2, NoteDuration.BLANCA, lyric = "hoy", articulation = ScoreArticulation.FERMATA)
+                ))
+            )
+            "duo" -> listOf(
+                StaffVoice(1, "Voz 1 (Melodía)", StaffClef.SOL, _uiState.value.ensemble.getOrNull(0)?.id, listOf(
+                    StaffNote(nextStaffNoteId++, 'A', 0, 4, NoteDuration.NEGRA, lyric = "Can", dynamic = ScoreDynamic.MF),
+                    StaffNote(nextStaffNoteId++, 'B', 0, 4, NoteDuration.CORCHEA, lyric = "ta"),
+                    StaffNote(nextStaffNoteId++, 'C', 0, 5, NoteDuration.CORCHEA, lyric = "con"),
+                    StaffNote(nextStaffNoteId++, 'E', 0, 5, NoteDuration.BLANCA, lyric = "mi", dynamic = ScoreDynamic.F),
+                    StaffNote(nextStaffNoteId++, 'D', 0, 5, NoteDuration.NEGRA, lyric = "voz"),
+                    StaffNote(nextStaffNoteId++, 'C', 0, 5, NoteDuration.NEGRA, lyric = "de"),
+                    StaffNote(nextStaffNoteId++, 'A', 0, 4, NoteDuration.BLANCA, lyric = "o", articulation = ScoreArticulation.TENUTO)
+                )),
+                StaffVoice(2, "Voz 2 (3ª Armónica)", StaffClef.SOL, _uiState.value.ensemble.getOrNull(1)?.id, listOf(
+                    StaffNote(nextStaffNoteId++, 'E', 0, 4, NoteDuration.NEGRA, lyric = "Can", dynamic = ScoreDynamic.MP),
+                    StaffNote(nextStaffNoteId++, 'G', 0, 4, NoteDuration.CORCHEA, lyric = "ta"),
+                    StaffNote(nextStaffNoteId++, 'A', 0, 4, NoteDuration.CORCHEA, lyric = "con"),
+                    StaffNote(nextStaffNoteId++, 'C', 0, 5, NoteDuration.BLANCA, lyric = "mi", dynamic = ScoreDynamic.MF),
+                    StaffNote(nextStaffNoteId++, 'B', 0, 4, NoteDuration.NEGRA, lyric = "voz"),
+                    StaffNote(nextStaffNoteId++, 'G', 1, 4, NoteDuration.NEGRA, lyric = "de"),
+                    StaffNote(nextStaffNoteId++, 'E', 0, 4, NoteDuration.BLANCA, lyric = "o", articulation = ScoreArticulation.TENUTO)
+                ))
+            )
+            else -> listOf(
+                StaffVoice(1, "Voz Principal", StaffClef.SOL, _uiState.value.ensemble.getOrNull(0)?.id, listOf(
+                    StaffNote(nextStaffNoteId++, 'C', 0, 4, NoteDuration.NEGRA, lyric = "Do"),
+                    StaffNote(nextStaffNoteId++, 'D', 0, 4, NoteDuration.NEGRA, lyric = "Re"),
+                    StaffNote(nextStaffNoteId++, 'E', 0, 4, NoteDuration.NEGRA, lyric = "Mi"),
+                    StaffNote(nextStaffNoteId++, 'G', 0, 4, NoteDuration.NEGRA, lyric = "Sol", articulation = ScoreArticulation.ACCENT)
+                ))
+            )
+        }
+        val title = when (templateId) {
+            "satb" -> "Coral SATB · 4 Voces"
+            "duo" -> "Dúo Vocal en Oro"
+            else -> "Partitura Solista"
+        }
+        _uiState.update {
+            it.copy(
+                staffScore = it.staffScore.copy(title = title, voices = voices),
+                selectedStaffVoiceId = voices.first().id,
+                selectedStaffNoteId = null,
+                statusMessage = "Plantilla '$title' cargada (${voices.size} pentagramas sincronizados)."
+            )
+        }
+    }
+
+    fun inputStaffNoteFromPiano(midi: Int) {
+        val (step, alter, oct) = ScoreAndDocEngine.midiToStepAlterOctave(midi)
+        val state = _uiState.value
+        val newNote = StaffNote(
+            id = nextStaffNoteId++,
+            step = step,
+            alter = alter,
+            octave = oct.coerceIn(2, 6),
+            duration = state.selectedNoteDuration,
+            dotted = state.selectedNoteDotted,
+            isRest = false,
+            tieNext = state.selectedNoteTie,
+            lyric = state.selectedNoteLyric.ifBlank { "ah" },
+            dynamic = state.selectedNoteDynamic,
+            articulation = state.selectedNoteArticulation
+        )
+        _uiState.update { cur ->
+            val updatedVoices = cur.staffScore.voices.map { v ->
+                if (v.id == cur.selectedStaffVoiceId) v.copy(notes = v.notes + newNote) else v
+            }
+            cur.copy(
+                staffScore = cur.staffScore.copy(voices = updatedVoices),
+                selectedStaffNoteId = newNote.id
+            )
+        }
+        auditionStaffNote(newNote)
     }
 
     fun setStaffPalette(
@@ -864,7 +1084,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addStaffNote(step: Char, octave: Int) {
+    fun addStaffNote(step: Char, octave: Int, targetVoiceId: Int = _uiState.value.selectedStaffVoiceId) {
         val state = _uiState.value
         val newNote = StaffNote(
             id = nextStaffNoteId++,
@@ -875,31 +1095,38 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             dotted = state.selectedNoteDotted,
             isRest = state.selectedNoteRest,
             tieNext = state.selectedNoteTie,
-            lyric = if (state.selectedNoteRest) "" else state.selectedNoteLyric.ifBlank { "ah" }
+            lyric = if (state.selectedNoteRest) "" else state.selectedNoteLyric.ifBlank { "ah" },
+            dynamic = state.selectedNoteDynamic,
+            articulation = state.selectedNoteArticulation
         )
         _uiState.update { cur ->
             val updatedVoices = cur.staffScore.voices.map { v ->
-                if (v.id == cur.selectedStaffVoiceId) v.copy(notes = v.notes + newNote) else v
+                if (v.id == targetVoiceId) v.copy(notes = v.notes + newNote) else v
             }
-            cur.copy(staffScore = cur.staffScore.copy(voices = updatedVoices))
+            cur.copy(
+                staffScore = cur.staffScore.copy(voices = updatedVoices),
+                selectedStaffVoiceId = targetVoiceId,
+                selectedStaffNoteId = newNote.id
+            )
         }
-        // Audicionar inmediatamente la nota con la voz asignada a esa línea del pentagrama
-        if (!newNote.isRest) {
-            val activeVoice = _uiState.value.staffScore.voices.firstOrNull { it.id == _uiState.value.selectedStaffVoiceId }
-            val assignedProfile = _uiState.value.ensemble.firstOrNull { it.id == activeVoice?.assignedEnsembleId }?.profile
-                ?: _uiState.value.trainedProfile
-            if (assignedProfile != null) {
-                viewModelScope.launch(Dispatchers.Default) {
-                    val vChar = newNote.lyric.lowercase().firstOrNull { it in "aeiou" } ?: 'a'
-                    val pcm = VoiceAgentSynthesizer.synthesizeSingleNote(
-                        midi = newNote.toMidi(),
-                        vowel = vChar,
-                        profile = assignedProfile,
-                        dspSettings = _uiState.value.dspSettings,
-                        durationSec = 0.42f
-                    )
-                    playBuffer(pcm, "PENTAGRAMA · ${step}${if (newNote.alter > 0) "#" else if (newNote.alter < 0) "b" else ""}$octave")
-                }
+        if (!newNote.isRest) auditionStaffNote(newNote)
+    }
+
+    private fun auditionStaffNote(note: StaffNote) {
+        val activeVoice = _uiState.value.staffScore.voices.firstOrNull { it.id == _uiState.value.selectedStaffVoiceId }
+        val assignedProfile = _uiState.value.ensemble.firstOrNull { it.id == activeVoice?.assignedEnsembleId }?.profile
+            ?: _uiState.value.trainedProfile
+        if (assignedProfile != null) {
+            viewModelScope.launch(Dispatchers.Default) {
+                val vChar = note.lyric.lowercase().firstOrNull { it in "aeiou" } ?: 'a'
+                val pcm = VoiceAgentSynthesizer.synthesizeSingleNote(
+                    midi = note.toMidi(),
+                    vowel = vChar,
+                    profile = assignedProfile,
+                    dspSettings = _uiState.value.dspSettings,
+                    durationSec = 0.42f
+                )
+                playBuffer(pcm, "PENTAGRAMA · ${note.step}${if (note.alter > 0) "♯" else if (note.alter < 0) "♭" else ""}${note.octave}")
             }
         }
     }
@@ -909,7 +1136,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val updatedVoices = cur.staffScore.voices.map { v ->
                 if (v.id == cur.selectedStaffVoiceId && v.notes.isNotEmpty()) v.copy(notes = v.notes.dropLast(1)) else v
             }
-            cur.copy(staffScore = cur.staffScore.copy(voices = updatedVoices))
+            cur.copy(staffScore = cur.staffScore.copy(voices = updatedVoices), selectedStaffNoteId = null)
         }
     }
 
@@ -918,7 +1145,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val updatedVoices = cur.staffScore.voices.map { v ->
                 if (v.id == cur.selectedStaffVoiceId) v.copy(notes = emptyList()) else v
             }
-            cur.copy(staffScore = cur.staffScore.copy(voices = updatedVoices))
+            cur.copy(staffScore = cur.staffScore.copy(voices = updatedVoices), selectedStaffNoteId = null)
         }
     }
 
@@ -1642,7 +1869,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                                     rmsDb = tel.inputRmsDb,
                                     peakDb = tel.outputPeakDb,
                                     detectedF0Hz = tel.liveF0Hz,
-                                    pitchNoteLabel = tel.correctedNoteLabel
+                                    pitchNoteLabel = tel.correctedNoteLabel,
+                                    spectrumBands = if (tel.spectrumBands.isNotEmpty()) tel.spectrumBands else cur.telemetry.spectrumBands,
+                                    spectrumHistory = if (tel.spectrumBands.isNotEmpty()) {
+                                        pushSpectrumHistory(cur.telemetry.spectrumHistory, tel.spectrumBands)
+                                    } else cur.telemetry.spectrumHistory
                                 ) else cur.telemetry
                             )
                         }

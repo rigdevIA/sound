@@ -141,15 +141,21 @@ fun CaptureTab(
         }
 
         // Módulo 1: Cápsula Holográfica 3D + Vúmetro Analógico + Osciloscopio + Afinador Chroma
+        val isSignalLive = state.isRecording || state.isPlaying || rackTel.isRunning
         OrnateGoldModuleCard(
-            title = "CÁPSULA 3D & TELEMETRÍA EN VIVO",
-            subtitle = "SEÑAL PCM 48 KHZ REAL · DETECTOR DE TONALIDAD KRUMHANSL-SCHMUCKLER",
-            badgeText = if (state.isRecording) "REC LIVE" else if (state.isPlaying) "PLAY" else "48 KHZ",
-            badgeActive = state.isRecording || state.isPlaying
+            title = "Cápsula 3D & Telemetría Acústica en Vivo",
+            subtitle = "Señal PCM 48 kHz real · Detector de tonalidad Krumhansl-Schmuckler",
+            badgeText = when {
+                state.isRecording -> "REC LIVE"
+                rackTel.isRunning -> "RACK LIVE"
+                state.isPlaying -> "PLAY LIVE"
+                else -> "48 KHZ"
+            },
+            badgeActive = isSignalLive
         ) {
             HolographicCapsule3D(
                 telemetry = state.telemetry,
-                isActive = state.isRecording || state.isPlaying
+                isActive = isSignalLive
             )
             Spacer(modifier = Modifier.height(10.dp))
             AnalogVuMeter(
@@ -418,12 +424,12 @@ fun CaptureTab(
             }
         }
 
-        // Módulo 3: Monitor Anatómico Sagital + Resonadores Físicos (LF Glotal & Tracto)
+        // Módulo 3: Monitor Anatómico 3D de Alta Definición + Resonadores Físicos (LF Glotal & Tracto)
         OrnateGoldModuleCard(
-            title = "ANATOMÍA VOCAL & RESONADORES FÍSICOS",
-            subtitle = "MOLDEA PECHO, MÁSCARA, CABEZA, SQUILLO 3 KHZ, TRACTO Y REGISTRO M1↔M2",
-            badgeText = "Rd ${String.format("%.2f", dna.rd)}",
-            badgeActive = true
+            title = "Anatomía Vocal 3D Reactiva & Resonadores",
+            subtitle = "Reacciona al sonido en vivo · Moldea Pecho, Máscara, Cabeza, Squillo 3 kHz y Registro",
+            badgeText = if (isSignalLive) "LIVE · Rd ${String.format("%.2f", dna.rd)}" else "Rd ${String.format("%.2f", dna.rd)}",
+            badgeActive = isSignalLive
         ) {
             VocalAnatomyMonitor(dna = dna, telemetry = state.telemetry)
             Spacer(modifier = Modifier.height(12.dp))

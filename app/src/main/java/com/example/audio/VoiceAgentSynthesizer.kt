@@ -791,8 +791,33 @@ object VoiceAgentSynthesizer {
             if (!n.isRest) {
                 val midi = n.toMidi()
                 val syl = n.lyric.ifBlank { "ah" }
-                result.add(MelodyNote(midi, beats, midiToName(midi), syl))
-                lyrics.add(syl)
+                val baseGain = n.dynamic.gain
+                when (n.articulation) {
+                    com.example.model.ScoreArticulation.STACCATO -> {
+                        val soundBeats = (beats * 0.56f).coerceAtLeast(0.14f)
+                        val restBeats = (beats - soundBeats).coerceAtLeast(0.08f)
+                        result.add(MelodyNote(midi, soundBeats, midiToName(midi), syl, psGain = baseGain))
+                        lyrics.add(syl)
+                        result.add(MelodyNote(60, restBeats, "REST", " ", psGain = 0.0f))
+                        lyrics.add(" ")
+                    }
+                    com.example.model.ScoreArticulation.ACCENT -> {
+                        result.add(MelodyNote(midi, beats, midiToName(midi), syl, psGain = (baseGain * 1.24f).coerceAtMost(1.55f)))
+                        lyrics.add(syl)
+                    }
+                    com.example.model.ScoreArticulation.TENUTO -> {
+                        result.add(MelodyNote(midi, beats * 1.04f, midiToName(midi), syl, psGain = (baseGain * 1.06f).coerceAtMost(1.5f)))
+                        lyrics.add(syl)
+                    }
+                    com.example.model.ScoreArticulation.FERMATA -> {
+                        result.add(MelodyNote(midi, beats * 1.55f, midiToName(midi), syl, psGain = baseGain))
+                        lyrics.add(syl)
+                    }
+                    com.example.model.ScoreArticulation.NONE -> {
+                        result.add(MelodyNote(midi, beats, midiToName(midi), syl, psGain = baseGain))
+                        lyrics.add(syl)
+                    }
+                }
             } else {
                 // Silencio musical con psGain mínimo
                 result.add(MelodyNote(60, beats, "REST", " ", psGain = 0.0f))
