@@ -44,7 +44,7 @@ import com.example.ui.components.MelodyneEditorCanvas
 import com.example.ui.components.OrnateGoldModuleCard
 import com.example.ui.components.ScorePianoInputBar
 import com.example.ui.components.SibeliusScoreComposer
-import com.example.ui.components.StudioRotaryKnob
+import com.example.ui.components.PbrHydraulicSlider
 import com.example.ui.components.keySignatureLabel
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.CyanTelemetry
@@ -659,39 +659,38 @@ fun MusicalTab(
                 }
             }
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                StudioRotaryKnob(
-                    label = "LEAD VOL",
+                PbrHydraulicSlider(
+                    label = "Volumen Voz Principal (Lead)",
                     value = state.partnerLeadVol,
                     valueRange = 0f..1.3f,
                     defaultValue = 0.95f,
                     valueFormatter = { "${(it * 100).toInt()}%" },
                     onValueChange = { v -> onUpdatePartner(state.partnerInterval2, state.partnerInterval3, v, state.partnerV2Vol, state.partnerV2Pan, state.partnerV3Vol, state.partnerV3Pan) },
-                    testTagName = "knob_partner_lead",
-                    modifier = Modifier.weight(1f)
+                    testTagName = "knob_partner_lead"
                 )
-                StudioRotaryKnob(
-                    label = "2ª VOL",
+                PbrHydraulicSlider(
+                    label = "Volumen 2ª Voz Armónica",
                     value = state.partnerV2Vol,
                     valueRange = 0f..1.2f,
                     defaultValue = 0.58f,
                     valueFormatter = { "${(it * 100).toInt()}%" },
                     onValueChange = { v -> onUpdatePartner(state.partnerInterval2, state.partnerInterval3, state.partnerLeadVol, v, state.partnerV2Pan, state.partnerV3Vol, state.partnerV3Pan) },
-                    testTagName = "knob_partner_v2",
-                    modifier = Modifier.weight(1f)
+                    accentColor = CyanTelemetry,
+                    testTagName = "knob_partner_v2"
                 )
-                StudioRotaryKnob(
-                    label = "3ª VOL",
+                PbrHydraulicSlider(
+                    label = "Volumen 3ª Voz Armónica",
                     value = state.partnerV3Vol,
                     valueRange = 0f..1.2f,
                     defaultValue = 0.48f,
                     valueFormatter = { "${(it * 100).toInt()}%" },
                     onValueChange = { v -> onUpdatePartner(state.partnerInterval2, state.partnerInterval3, state.partnerLeadVol, state.partnerV2Vol, state.partnerV2Pan, v, state.partnerV3Pan) },
-                    testTagName = "knob_partner_v3",
-                    modifier = Modifier.weight(1f)
+                    accentColor = CyanTelemetry,
+                    testTagName = "knob_partner_v3"
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))

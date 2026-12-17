@@ -1175,18 +1175,62 @@ object VoiceDspEngine {
     }
 
     /**
-     * Cadena Soberana de Ingeniería y Masterización 48 kHz (6 Etapas + Esculpido):
+     * Aplica en tiempo real o por bloque los resonadores biomecánicos del tracto vocal
+     * (Pecho 185 Hz, Máscara 1.35 kHz, Squillo 3.05 kHz, Cabeza 4.4 kHz, Longitud de Tracto y Glotis Rd).
+     */
+    fun applyBiomechResonatorsInPlace(
+        samples: FloatArray,
+        dna: BiomechDna,
+        sampleRate: Int = TARGET_SAMPLE_RATE
+    ) {
+        if (samples.isEmpty()) return
+        val chestGain = ((dna.chestPct - 62f) * 0.16f).coerceIn(-8f, 9f)
+        val maskGain = ((dna.maskPct - 52f) * 0.15f).coerceIn(-7f, 8f)
+        val squilloGain = ((dna.squilloPct - 54f) * 0.17f).coerceIn(-7f, 9f)
+        val headGain = ((dna.headPct - 58f) * 0.14f).coerceIn(-7f, 8f)
+        val tractTiltDb = ((17.0f - dna.tractLengthCm) * 1.45f).coerceIn(-6f, 6f)
+        val rdAirDb = ((dna.rd - 0.92f) * 3.2f).coerceIn(-4.5f, 5.5f)
+        val supportScale = (0.72f + (dna.supportPs / 100f) * 0.42f).coerceIn(0.65f, 1.25f)
+
+        val chestF = BiquadFilter().apply { setPeaking(185f, sampleRate, chestGain, 0.95f) }
+        val maskF = BiquadFilter().apply { setPeaking(1350f, sampleRate, maskGain, 1.35f) }
+        val squilloF = BiquadFilter().apply { setPeaking(3050f, sampleRate, squilloGain, 1.75f) }
+        val headF = BiquadFilter().apply { setHighShelf(4400f, sampleRate, headGain + rdAirDb * 0.45f, 0.85f) }
+        val tractF = BiquadFilter().apply { setHighShelf(1150f, sampleRate, tractTiltDb, 0.72f) }
+
+        val useChest = abs(chestGain) > 0.08f
+        val useMask = abs(maskGain) > 0.08f
+        val useSquillo = abs(squilloGain) > 0.08f
+        val useHead = abs(headGain + rdAirDb * 0.45f) > 0.08f
+        val useTract = abs(tractTiltDb) > 0.08f
+
+        if (!useChest && !useMask && !useSquillo && !useHead && !useTract && abs(supportScale - 1f) < 0.02f) return
+
+        for (i in samples.indices) {
+            var x = samples[i] * supportScale
+            if (useChest) x = chestF.process(x)
+            if (useMask) x = maskF.process(x)
+            if (useSquillo) x = squilloF.process(x)
+            if (useHead) x = headF.process(x)
+            if (useTract) x = tractF.process(x)
+            samples[i] = x
+        }
+    }
+
+    /**
+     * Cadena Soberana de Ingeniería y Masterización 48 kHz (6 Etapas + Esculpido Biomecánico):
      * 1. Preamp + Gate con Histéresis
      * 2. HPF 80 Hz + De-Plosive (atenuación dinámica de sub-graves explosivos)
-     * 3. Pitch Shift WSOLA + Formant Shift Cepstral
-     * 4. EQ Paramétrico 4 Bandas + Compresor Dual FET (1176) -> Óptico (LA-2A) + De-Esser Split-Band (5.5–8.5 kHz) + Válvula
+     * 3. Pitch Shift WSOLA + Formant Shift Cepstral (+ Longitud de Tracto si dna != null)
+     * 4. EQ Paramétrico 4 Bandas + Resonadores Biomecánicos + Compresor Dual FET -> Óptico + De-Esser + Válvula
      * 5. Reverb por Espacio Acústico (Cabina Seca, Estudio 48k, Placa EMT-140, Catedral)
      * 6. Limitador True-Peak 4× OS (-1.0 dBTP) + Regla #37 + Medición LUFS BS.1770-4
      */
     fun processChain(
         rawSamples: FloatArray,
         settings: VoiceDspSettings,
-        sampleRate: Int = TARGET_SAMPLE_RATE
+        sampleRate: Int = TARGET_SAMPLE_RATE,
+        dna: BiomechDna? = null
     ): DspProcessResult {
         val startNs = System.nanoTime()
         if (rawSamples.isEmpty()) {
@@ -1243,9 +1287,16 @@ object VoiceDspEngine {
             working[i] = s
         }
 
-        // 3. Pitch Shift WSOLA + Formant Shift Cepstral
+        // 3. Pitch Shift WSOLA + Formant Shift Cepstral (incluye desplazamiento de tracto si dna != null)
+        val tractFormantSt = if (dna != null) ((17.0f - dna.tractLengthCm) * 0.65f).coerceIn(-3.5f, 3.5f) else 0f
+        val totalFormantSt = (settings.formantShiftSemitones + tractFormantSt).coerceIn(-12f, 12f)
         var stage = pitchShift(working, settings.pitchShiftSemitones, sampleRate)
-        stage = formantShiftCepstral(stage, settings.formantShiftSemitones, sampleRate)
+        stage = formantShiftCepstral(stage, totalFormantSt, sampleRate)
+
+        // 3.5 Resonadores biomecánicos reales (Pecho, Máscara, Squillo, Cabeza, Glotis Rd)
+        if (dna != null) {
+            applyBiomechResonatorsInPlace(stage, dna, sampleRate)
+        }
 
         // 4. 4-Band EQ + Compresor Dual FET (1176) -> Óptico (LA-2A) + Split-Band De-Esser + Válvula
         val lowEq = BiquadFilter().apply { setLowShelf(115f, sampleRate, settings.eqLowDb) }
@@ -1348,6 +1399,7 @@ object VoiceDspEngine {
         val elapsed = (System.nanoTime() - startNs) / 1_000_000L
         return DspProcessResult(stage, peakDb, rmsDb, maxGrDb, lufs, truePeakDbtp, dynRange, sanitized, elapsed)
     }
+
 
     private fun applySpaceReverb(
         input: FloatArray,

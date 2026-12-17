@@ -12,26 +12,27 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
@@ -56,29 +57,39 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.ModelFormat
 import com.example.model.StudioTab
+import com.example.ui.components.CeramicEnamelPill
 import com.example.ui.components.carbonFiberWeave
 import com.example.ui.screens.AgentTab
-import com.example.ui.screens.CaptureTab
-import com.example.ui.screens.ConsoleTab
 import com.example.ui.screens.ModelTab
 import com.example.ui.screens.MusicalTab
+import com.example.ui.screens.VoiceStudioTab
 import com.example.ui.theme.AurumVoxTheme
-import com.example.ui.theme.CarbonChassis
 import com.example.ui.theme.CarbonVoid
+import com.example.ui.theme.CyanTelemetry
 import com.example.ui.theme.Gold24k
 import com.example.ui.theme.GoldChampagne
-import com.example.ui.theme.GoldDeepBronze
 import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LedEmerald
+import com.example.ui.theme.PbrGoldMid
+import com.example.ui.theme.PbrGoldShadow
+import com.example.ui.theme.PbrGoldSpecular
+import com.example.ui.theme.PbrObsidianDeep
+import com.example.ui.theme.PbrObsidianMid
+import com.example.ui.theme.PbrObsidianTop
 import com.example.ui.theme.PewterText
 import com.example.viewmodel.AudioExportSource
 import com.example.viewmodel.StudioViewModel
@@ -179,8 +190,8 @@ private fun AurumVoxAppRoot(viewModel: StudioViewModel = viewModel()) {
         contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
     ) { uri -> uri?.let { viewModel.exportInstalledApkToUri(it) } }
 
-    BackHandler(enabled = state.activeTab != StudioTab.CAPTURE) {
-        viewModel.selectTab(StudioTab.CAPTURE)
+    BackHandler(enabled = state.activeTab != StudioTab.VOICE_STUDIO) {
+        viewModel.selectTab(StudioTab.VOICE_STUDIO)
     }
 
     val handleToggleRecord = {
@@ -229,18 +240,20 @@ private fun AurumVoxAppRoot(viewModel: StudioViewModel = viewModel()) {
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                StudioTelemetryBanner(
+                StudioHeaderBanner(
+                    activeTab = state.activeTab,
                     statusMessage = state.statusMessage,
+                    isLiveActive = state.isLiveAuditionPlaying || state.isRecording || state.liveRackTelemetry.isRunning,
                     modifier = Modifier.statusBarsPadding()
                 )
             },
             bottomBar = {
                 if (!useRail) {
                     NavigationBar(
-                        containerColor = CarbonChassis,
+                        containerColor = PbrObsidianDeep,
                         contentColor = GoldChampagne,
                         windowInsets = WindowInsets.navigationBars,
-                        modifier = Modifier.border(0.8.dp, GoldDeepBronze)
+                        modifier = Modifier.border(0.9.dp, PbrGoldShadow)
                     ) {
                         StudioTab.entries.forEach { tab ->
                             val selected = state.activeTab == tab
@@ -256,14 +269,16 @@ private fun AurumVoxAppRoot(viewModel: StudioViewModel = viewModel()) {
                                 label = {
                                     Text(
                                         text = tab.titleRes,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
                                         maxLines = 1
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = CarbonVoid,
-                                    selectedTextColor = GoldHighlight,
-                                    indicatorColor = Gold24k,
+                                    selectedTextColor = PbrGoldSpecular,
+                                    indicatorColor = PbrGoldMid,
                                     unselectedIconColor = PewterText,
                                     unselectedTextColor = PewterText
                                 ),
@@ -281,11 +296,11 @@ private fun AurumVoxAppRoot(viewModel: StudioViewModel = viewModel()) {
             ) {
                 if (useRail) {
                     NavigationRail(
-                        containerColor = CarbonChassis,
+                        containerColor = PbrObsidianDeep,
                         contentColor = GoldChampagne,
                         modifier = Modifier
                             .fillMaxHeight()
-                            .border(0.8.dp, GoldDeepBronze)
+                            .border(0.9.dp, PbrGoldShadow)
                     ) {
                         StudioTab.entries.forEach { tab ->
                             val selected = state.activeTab == tab
@@ -306,8 +321,8 @@ private fun AurumVoxAppRoot(viewModel: StudioViewModel = viewModel()) {
                                 },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = CarbonVoid,
-                                    selectedTextColor = GoldHighlight,
-                                    indicatorColor = Gold24k,
+                                    selectedTextColor = PbrGoldSpecular,
+                                    indicatorColor = PbrGoldMid,
                                     unselectedIconColor = PewterText,
                                     unselectedTextColor = PewterText
                                 ),
@@ -327,16 +342,27 @@ private fun AurumVoxAppRoot(viewModel: StudioViewModel = viewModel()) {
                             .widthIn(max = 880.dp)
                     ) {
                         when (state.activeTab) {
-                            StudioTab.CAPTURE -> CaptureTab(
+                            StudioTab.VOICE_STUDIO -> VoiceStudioTab(
                                 state = state,
                                 onToggleRecord = handleToggleRecord,
                                 onImportAudio = { importAudioLauncher.launch(arrayOf("audio/*")) },
                                 onPlayRaw = viewModel::playRawAudio,
-                                onPlayEdited = viewModel::playEditedAudio,
+                                onPlayEditedLive = viewModel::playEditedAudio,
                                 onStopPlayback = viewModel::stopPlayback,
-                                onToggleLiveRack = handleToggleLiveRack,
-                                onUpdateLiveRack = viewModel::updateLiveRackConfig,
+                                onToggleLiveLoop = viewModel::setLiveLoopAudition,
+                                onUpdateDsp = viewModel::updateDspSettings,
+                                onApplyDspPreset = viewModel::applyDspPreset,
                                 onUpdateBiomech = viewModel::updateBiomechDna,
+                                onImportDocument = { importDocumentLauncher.launch(arrayOf("*/*")) },
+                                onSpeechTextChange = viewModel::updateSpeechText,
+                                onInsertExpressiveTag = viewModel::insertExpressiveTag,
+                                onSpeechEngineModeChange = viewModel::setSpeechEngineMode,
+                                onSpeakingRateChange = viewModel::updateSpeakingRate,
+                                onSpeakWithEditedVoice = viewModel::speakTextWithTrainedVoice,
+                                onQuickSingText = viewModel::quickSingSpeechText,
+                                onTrainWithEditedVoice = viewModel::trainModelWithEditedVoice,
+                                onToggleLiveRack = handleToggleLiveRack,
+                                onUpdateLiveRackConfig = viewModel::updateLiveRackConfig,
                                 onExportWav = {
                                     pendingWavExportSource = AudioExportSource.EDITED_VOICE
                                     exportWavLauncher.launch("aurumvox_voz_editada_48k.wav")
@@ -344,45 +370,9 @@ private fun AurumVoxAppRoot(viewModel: StudioViewModel = viewModel()) {
                                 onExportStandaloneHtml = {
                                     exportHtmlLauncher.launch("aurumvox_studio_autonomo.html")
                                 },
-                                onExportRealApk = {
+                                onShareApk = {
                                     exportApkLauncher.launch("aurumvox_studio_v${BuildConfig.VERSION_NAME}.apk")
                                 }
-                            )
-                            StudioTab.CONSOLE -> ConsoleTab(
-                                state = state,
-                                onUpdateDsp = viewModel::updateDspSettings,
-                                onApplyPreset = viewModel::applyDspPreset,
-                                onPlayEdited = viewModel::playEditedAudio,
-                                onPlayRaw = viewModel::playRawAudio,
-                                onStopPlayback = viewModel::stopPlayback
-                            )
-                            StudioTab.MODEL -> ModelTab(
-                                state = state,
-                                onImportModel = { importModelLauncher.launch(arrayOf("*/*")) },
-                                onImportEnsembleModel = { importEnsembleModelLauncher.launch(arrayOf("*/*")) },
-                                onAddCurrentVoiceToEnsemble = viewModel::addCurrentVoiceToEnsemble,
-                                onUpdateEnsembleSlot = viewModel::updateEnsembleSlot,
-                                onRemoveEnsembleSlot = viewModel::removeEnsembleSlot,
-                                onCreateBaseModel = viewModel::createBaseModel,
-                                onProfileNameChange = viewModel::updateProfileName,
-                                onEpochsChange = viewModel::updateTrainingEpochs,
-                                onTrainModel = viewModel::trainModelWithEditedVoice,
-                                onExportGguf = {
-                                    val base = state.modelProfileName.ifBlank { "aurumvox_voice" }
-                                    exportGgufLauncher.launch("${base}_v3.gguf")
-                                },
-                                onExportTflite = {
-                                    val base = state.modelProfileName.ifBlank { "aurumvox_voice" }
-                                    exportTfliteLauncher.launch("${base}_tfl3.tflite")
-                                },
-                                onExportRigvoz04 = {
-                                    val base = state.modelProfileName.ifBlank { "aurumvox_voice" }
-                                    exportRigvozLauncher.launch("${base}.rigvoz")
-                                },
-                                onSetAutoWatermark = viewModel::setAutoWatermark,
-                                onEmbedWatermark = viewModel::embedWatermarkIntoActiveAudio,
-                                onVerifyActiveWatermark = viewModel::verifyActiveAudioWatermark,
-                                onVerifyExternalAudio = { verifyExternalAudioLauncher.launch(arrayOf("audio/*")) }
                             )
                             StudioTab.MUSICAL -> MusicalTab(
                                 state = state,
@@ -451,6 +441,34 @@ private fun AurumVoxAppRoot(viewModel: StudioViewModel = viewModel()) {
                                     exportWavLauncher.launch("aurumvox_agente_${suffix}.wav")
                                 }
                             )
+                            StudioTab.MODEL -> ModelTab(
+                                state = state,
+                                onImportModel = { importModelLauncher.launch(arrayOf("*/*")) },
+                                onImportEnsembleModel = { importEnsembleModelLauncher.launch(arrayOf("*/*")) },
+                                onAddCurrentVoiceToEnsemble = viewModel::addCurrentVoiceToEnsemble,
+                                onUpdateEnsembleSlot = viewModel::updateEnsembleSlot,
+                                onRemoveEnsembleSlot = viewModel::removeEnsembleSlot,
+                                onCreateBaseModel = viewModel::createBaseModel,
+                                onProfileNameChange = viewModel::updateProfileName,
+                                onEpochsChange = viewModel::updateTrainingEpochs,
+                                onTrainModel = viewModel::trainModelWithEditedVoice,
+                                onExportGguf = {
+                                    val base = state.modelProfileName.ifBlank { "aurumvox_voice" }
+                                    exportGgufLauncher.launch("${base}_v3.gguf")
+                                },
+                                onExportTflite = {
+                                    val base = state.modelProfileName.ifBlank { "aurumvox_voice" }
+                                    exportTfliteLauncher.launch("${base}_tfl3.tflite")
+                                },
+                                onExportRigvoz04 = {
+                                    val base = state.modelProfileName.ifBlank { "aurumvox_voice" }
+                                    exportRigvozLauncher.launch("${base}.rigvoz")
+                                },
+                                onSetAutoWatermark = viewModel::setAutoWatermark,
+                                onEmbedWatermark = viewModel::embedWatermarkIntoActiveAudio,
+                                onVerifyActiveWatermark = viewModel::verifyActiveAudioWatermark,
+                                onVerifyExternalAudio = { verifyExternalAudioLauncher.launch(arrayOf("audio/*")) }
+                            )
                         }
                     }
                 }
@@ -460,18 +478,63 @@ private fun AurumVoxAppRoot(viewModel: StudioViewModel = viewModel()) {
 }
 
 @Composable
-private fun StudioTelemetryBanner(statusMessage: String, modifier: Modifier = Modifier) {
+private fun StudioHeaderBanner(
+    activeTab: StudioTab,
+    statusMessage: String,
+    isLiveActive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val tabIndex = StudioTab.entries.indexOf(activeTab) + 1
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(CarbonVoid.copy(alpha = 0.94f))
-            .border(0.6.dp, GoldDeepBronze)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .background(
+                Brush.verticalGradient(listOf(PbrObsidianTop, PbrObsidianMid, PbrObsidianDeep))
+            )
+            .border(0.7.dp, PbrGoldShadow)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = "AURUMVOX · MÓDULO $tabIndex/4",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 9.5.sp,
+                        letterSpacing = 1.1.sp
+                    ),
+                    color = Gold24k,
+                    maxLines = 1
+                )
+                Text(
+                    text = activeTab.subtitleRes,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = PbrGoldSpecular,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            CeramicEnamelPill(
+                text = if (isLiveActive) "● EN VIVO" else "48 kHz PBR",
+                isLightCeramic = !isLiveActive,
+                accent = if (isLiveActive) LedEmerald else GoldHighlight
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = statusMessage,
-            style = MaterialTheme.typography.labelSmall,
-            color = GoldChampagne,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 10.sp
+            ),
+            color = if (isLiveActive) CyanTelemetry else PewterText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("studio_status_banner")
@@ -480,9 +543,8 @@ private fun StudioTelemetryBanner(statusMessage: String, modifier: Modifier = Mo
 }
 
 private fun tabIcon(tab: StudioTab, selected: Boolean) = when (tab) {
-    StudioTab.CAPTURE -> if (selected) Icons.Filled.Mic else Icons.Outlined.Mic
-    StudioTab.CONSOLE -> if (selected) Icons.Filled.GraphicEq else Icons.Outlined.GraphicEq
-    StudioTab.MODEL -> if (selected) Icons.Filled.Memory else Icons.Outlined.Memory
+    StudioTab.VOICE_STUDIO -> if (selected) Icons.Filled.Mic else Icons.Outlined.Mic
     StudioTab.MUSICAL -> if (selected) Icons.Filled.MusicNote else Icons.Outlined.MusicNote
     StudioTab.AGENT -> if (selected) Icons.Filled.RecordVoiceOver else Icons.Outlined.RecordVoiceOver
+    StudioTab.MODEL -> if (selected) Icons.Filled.Memory else Icons.Outlined.Memory
 }

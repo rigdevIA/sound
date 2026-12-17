@@ -1,11 +1,10 @@
 package com.example.model
 
-enum class StudioTab(val titleRes: String) {
-    CAPTURE("VOZ"),
-    CONSOLE("CONSOLA"),
-    MODEL("REDES"),
-    MUSICAL("MÚSICA"),
-    AGENT("AGENTE")
+enum class StudioTab(val titleRes: String, val subtitleRes: String) {
+    VOICE_STUDIO("VOZ", "Estudio de Voz, Edición en Vivo & Lector"),
+    MUSICAL("PARTITURA", "Pentagrama Sibelius, Melodyne & Armonía"),
+    AGENT("PRODUCCIÓN", "Canto, Coro, Audiolibros & Doblaje 7 Idiomas"),
+    MODEL("REDES", "Entrenamiento, GGUF/TFLite & Coro Multi-Red")
 }
 
 enum class ModelFormat {

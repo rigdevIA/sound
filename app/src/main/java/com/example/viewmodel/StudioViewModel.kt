@@ -56,11 +56,13 @@ enum class AudioExportSource {
 }
 
 data class StudioUiState(
-    val activeTab: StudioTab = StudioTab.CAPTURE,
-    val statusMessage: String = "AURUMVOX V50.3 · 48,000 HZ · FLOAT32 SOBERANO",
+    val activeTab: StudioTab = StudioTab.VOICE_STUDIO,
+    val statusMessage: String = "AURUMVOX V50.3 · 48,000 HZ · EDICIÓN EN TIEMPO REAL",
     val isBusy: Boolean = false,
     val isRecording: Boolean = false,
     val isPlaying: Boolean = false,
+    val isLiveAuditionPlaying: Boolean = false,
+    val liveLoopAudition: Boolean = true,
     val playbackSourceLabel: String = "",
     val playbackProgress: Float = 0f,
     val audioSourceName: String = "Sin grabación cargada",
@@ -103,7 +105,7 @@ data class StudioUiState(
     // Agente Vocal (Canto/Coro + Lectura de Documentos + Audiolibro Multipersonaje + Doblaje Multilingüe)
     val agentWorkMode: AgentWorkMode = AgentWorkMode.SINGING,
     val agentIsSingingMode: Boolean = true,
-    val speechEngineMode: SpeechEngineMode = SpeechEngineMode.HYBRID_TTS_VOCODER,
+    val speechEngineMode: SpeechEngineMode = SpeechEngineMode.USER_DOMINANT_SOVEREIGN,
     val documentName: String = "",
     val speechText: String = "[respira suave] Bienvenido a AurumVox Studio. Mi voz real editada lidera esta lectura y puede cantar con precisión de cuarenta y ocho kilohercios.",
     val speakingRate: Float = 1.0f,
@@ -271,13 +273,24 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 telemetry = state.telemetry.copy(rdLive = updatedDna.rd)
             )
         }
+        if (rawSamples.isNotEmpty()) {
+            dspJob?.cancel()
+            dspJob = viewModelScope.launch {
+                delay(75)
+                reprocessDspImmediate(invertBiomech = false)
+            }
+        }
+    }
+
+    fun setLiveLoopAudition(enabled: Boolean) {
+        _uiState.update { it.copy(liveLoopAudition = enabled) }
     }
 
     fun applyDspPreset(presetName: String, settings: VoiceDspSettings) {
         _uiState.update {
             it.copy(
                 dspSettings = settings,
-                statusMessage = "Preset de consola aplicado: $presetName"
+                statusMessage = "Preset de consola aplicado en vivo: $presetName"
             )
         }
         if (rawSamples.isNotEmpty()) {
@@ -288,7 +301,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun reprocessDspImmediate(invertBiomech: Boolean = false) = withContext(Dispatchers.Default) {
         if (rawSamples.isEmpty()) return@withContext
         val settings = _uiState.value.dspSettings
-        val res = VoiceDspEngine.processChain(rawSamples, settings, sampleRate)
+        val dnaForChain = if (invertBiomech) null else _uiState.value.biomechDna
+        val res = VoiceDspEngine.processChain(rawSamples, settings, sampleRate, dnaForChain)
         editedSamples = res.samples
 
         val midStart = (res.samples.size / 2 - 1024).coerceAtLeast(0)
@@ -359,9 +373,47 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playEditedAudio() {
-        val buf = if (editedSamples.isNotEmpty()) editedSamples else rawSamples
-        if (buf.isEmpty()) return
-        playBuffer(buf, "VOZ EDITADA (CHANNEL STRIP ACTIVO)")
+        val raw = rawSamples
+        if (raw.isEmpty()) return
+        stopPlayback()
+        playJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isPlaying = true,
+                    isLiveAuditionPlaying = true,
+                    playbackSourceLabel = "EDICIÓN EN TIEMPO REAL (<12 ms · MUEVE CUALQUIER BARRA)",
+                    statusMessage = "AUDICIÓN EN VIVO ACTIVA · Mueve cualquier barra y escucha el cambio al instante"
+                )
+            }
+            audioIo.playRawWithLiveDsp(
+                rawSamples = raw,
+                sampleRate = sampleRate,
+                getDspSettings = { _uiState.value.dspSettings },
+                getBiomechDna = { _uiState.value.biomechDna },
+                getLoopEnabled = { _uiState.value.liveLoopAudition },
+                onLiveMeter = { rmsDb, peakDb, f0, spec, grDb, progress ->
+                    val (nLbl, cts) = VoiceDspEngine.f0ToNoteAndCents(f0)
+                    _uiState.update { state ->
+                        state.copy(
+                            playbackProgress = progress,
+                            telemetry = state.telemetry.copy(
+                                rmsDb = rmsDb,
+                                peakDb = peakDb,
+                                gainReductionDb = grDb,
+                                detectedF0Hz = if (f0 > 0f) f0 else state.telemetry.detectedF0Hz,
+                                pitchNoteLabel = if (f0 > 0f) nLbl else state.telemetry.pitchNoteLabel,
+                                pitchCents = if (f0 > 0f) cts else state.telemetry.pitchCents,
+                                spectrumBands = spec,
+                                spectrumHistory = pushSpectrumHistory(state.telemetry.spectrumHistory, spec)
+                            )
+                        )
+                    }
+                },
+                onComplete = {
+                    _uiState.update { it.copy(isPlaying = false, isLiveAuditionPlaying = false, playbackProgress = 0f) }
+                }
+            )
+        }
     }
 
     fun playAgentAudio() {
@@ -442,7 +494,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun stopPlayback() {
         playJob?.cancel()
         audioIo.stopPlayback()
-        _uiState.update { it.copy(isPlaying = false, playbackProgress = 0f) }
+        _uiState.update { it.copy(isPlaying = false, isLiveAuditionPlaying = false, playbackProgress = 0f) }
     }
 
     fun exportWavToUri(uri: Uri, source: AudioExportSource) {
@@ -681,8 +733,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun trainModelWithEditedVoice() {
-        val sourceBuf = if (editedSamples.isNotEmpty()) editedSamples else rawSamples
-        if (sourceBuf.size < sampleRate / 4) {
+        if (rawSamples.size < sampleRate / 4 && editedSamples.size < sampleRate / 4) {
             _uiState.update {
                 it.copy(statusMessage = "Primero graba o sube una voz (mínimo 0.25 s) en la pestaña VOZ.")
             }
@@ -694,13 +745,20 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             try {
+                // Garantizar que el entrenamiento capture el 100% de la voz EDITADA actual (DSP + Resonadores Biomecánicos)
+                if (rawSamples.isNotEmpty()) {
+                    _uiState.update { it.copy(statusMessage = "Consolidando tu voz editada (DSP + Resonadores) antes de entrenar...") }
+                    reprocessDspImmediate(invertBiomech = false)
+                }
+                val sourceBuf = if (editedSamples.isNotEmpty()) editedSamples else rawSamples
+                val latestState = _uiState.value
                 val profile = VoiceProfileTrainer.trainFromEditedVoice(
                     profileName = profileName,
                     editedSamples = sourceBuf,
-                    dspSettings = state.dspSettings,
-                    dnaSeed = state.biomechDna,
+                    dspSettings = latestState.dspSettings,
+                    dnaSeed = latestState.biomechDna,
                     sampleRate = sampleRate,
-                    epochs = state.trainingEpochs,
+                    epochs = latestState.trainingEpochs,
                     onProgress = { prog ->
                         _uiState.update { it.copy(trainingProgress = prog, statusMessage = prog.stageLabel) }
                     }
@@ -1671,6 +1729,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 playBuffer(samples, "LECTURA CON TU VOZ EDITADA")
             }
         }
+    }
+
+    /**
+     * Canta directamente la frase o documento cargado usando la voz editada real del usuario.
+     */
+    fun quickSingSpeechText() {
+        val clean = _uiState.value.speechText
+            .replace(Regex("\\[[^\\]]+\\]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(180)
+        if (clean.isNotEmpty()) {
+            _uiState.update { it.copy(singingLyrics = clean) }
+        }
+        singWithTrainedVoice()
     }
 
     // =========================================================================

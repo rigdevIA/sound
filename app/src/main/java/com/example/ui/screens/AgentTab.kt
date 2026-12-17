@@ -48,7 +48,7 @@ import com.example.ui.components.AnalogVuMeter
 import com.example.ui.components.CarbonOutlinedButton
 import com.example.ui.components.GoldPrimaryButton
 import com.example.ui.components.OrnateGoldModuleCard
-import com.example.ui.components.StudioRotaryKnob
+import com.example.ui.components.PbrHydraulicSlider
 import com.example.ui.theme.CarbonPanel
 import com.example.ui.theme.CarbonVoid
 import com.example.ui.theme.CyanTelemetry
@@ -227,36 +227,34 @@ fun AgentTab(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        StudioRotaryKnob(
-                            label = "TEMPO",
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PbrHydraulicSlider(
+                            label = "Tempo de Canto (BPM)",
                             value = state.singingBpm.toFloat(),
                             valueRange = 54f..170f,
                             defaultValue = 88f,
                             valueFormatter = { "${it.toInt()} BPM" },
                             onValueChange = { onBpmChange(it.toInt()) },
-                            testTagName = "knob_sing_bpm",
-                            modifier = Modifier.weight(1f)
+                            testTagName = "knob_sing_bpm"
                         )
-                        StudioRotaryKnob(
-                            label = "VIBRATO",
+                        PbrHydraulicSlider(
+                            label = "Intensidad de Vibrato",
                             value = state.singingVibratoBoost,
                             valueRange = 0f..2.2f,
                             defaultValue = 1.1f,
                             valueFormatter = { "${(it * 100).toInt()}%" },
                             onValueChange = onVibratoChange,
-                            testTagName = "knob_sing_vibrato",
-                            modifier = Modifier.weight(1f)
+                            accentColor = CyanTelemetry,
+                            testTagName = "knob_sing_vibrato"
                         )
-                        StudioRotaryKnob(
-                            label = "TONO",
+                        PbrHydraulicSlider(
+                            label = "Transposición de Tono",
                             value = state.singingTranspose.toFloat(),
                             valueRange = -12f..12f,
                             defaultValue = 0f,
                             valueFormatter = { String.format("%+d st", it.toInt()) },
                             onValueChange = { onTransposeChange(it.toInt()) },
-                            testTagName = "knob_sing_transpose",
-                            modifier = Modifier.weight(1f)
+                            testTagName = "knob_sing_transpose"
                         )
                     }
 
@@ -443,24 +441,22 @@ fun AgentTab(
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        StudioRotaryKnob(
-                            label = "VELOCIDAD",
+                        PbrHydraulicSlider(
+                            label = "Velocidad de Lectura",
                             value = state.speakingRate,
                             valueRange = 0.65f..1.55f,
                             defaultValue = 1.0f,
-                            valueFormatter = { "${String.format("%.2f", it)}x" },
+                            valueFormatter = { "${String.format("%.2f", it)}×" },
                             onValueChange = onSpeakingRateChange,
+                            accentColor = CyanTelemetry,
                             testTagName = "knob_speech_rate"
                         )
                         Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             GoldPrimaryButton(

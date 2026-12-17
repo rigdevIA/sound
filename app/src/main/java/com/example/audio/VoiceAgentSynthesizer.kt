@@ -617,9 +617,35 @@ object VoiceAgentSynthesizer {
             }
             if (segments.isEmpty()) continue
             val totalDur = accTime.coerceAtLeast(0.1f)
-            val totalSamples = ((totalDur + 0.15f) * sampleRate).roundToInt().coerceAtMost(sampleRate * 45)
+            val totalSamples = ((totalDur + 0.18f) * sampleRate).roundToInt().coerceAtMost(sampleRate * 45)
             val buf = FloatArray(totalSamples)
             var cursor = 0
+
+            // Coarticulación difónica real: estado continuo de formantes entre fonemas contiguos
+            fun phonemeFormants(c: Char): VowelFormants = when (c) {
+                'a', 'e', 'i', 'o', 'u' -> SPANISH_VOWELS[c]!!
+                'm', 'n' -> SPANISH_VOWELS['m']!!
+                'l' -> VowelFormants(410f, 1380f, 2650f, 3550f)
+                'r' -> VowelFormants(450f, 1320f, 1980f, 3420f)
+                'b', 'p' -> VowelFormants(260f, 760f, 2150f, 3300f)   // Locus bilabial
+                'd', 't', 's', 'z' -> VowelFormants(310f, 1780f, 2620f, 3580f) // Locus alveolar
+                'g', 'k', 'c', 'q' -> VowelFormants(300f, 1950f, 2400f, 3450f) // Locus velar
+                'f', 'v' -> VowelFormants(330f, 1120f, 2320f, 3400f)  // Locus labiodental
+                else -> VowelFormants(420f, 1520f, 2520f, 3500f)
+            }
+
+            val maskResFilter = VoiceDspEngine.BiquadFilter().apply {
+                setPeaking(1350f, sampleRate, ((dna.maskPct - 52f) * 0.14f).coerceIn(-6f, 7f), 1.35f)
+            }
+            val headResFilter = VoiceDspEngine.BiquadFilter().apply {
+                setHighShelf(4400f, sampleRate, ((dna.headPct - 58f) * 0.14f).coerceIn(-6f, 7f), 0.85f)
+            }
+
+            var curF1 = (520f * userScaleF1).coerceIn(220f, 1100f)
+            var curF2 = (1480f * userScaleF2).coerceIn(650f, 2850f)
+            var curF3 = (2520f * userScaleF3).coerceIn(1850f, 3550f)
+            var curF4 = (3520f * userScaleF4).coerceIn(2800f, 4500f)
+            var jitterLfo = 0.0
 
             for (idx in segments.indices) {
                 val (ch, durSec, isVowel) = segments[idx]
@@ -627,6 +653,7 @@ object VoiceAgentSynthesizer {
                 val tMid = cursor.toFloat() / sampleRate
                 val fuji = evaluateFujisaki(tMid, totalDur, accentTimes, isQuestion, isExclaim)
                 val segF0 = (baseF0 * emphFactor * exp(fuji.toDouble()).toFloat()).coerceIn(65f, 440f)
+                val nextCh = segments.getOrNull(idx + 1)?.first ?: ' '
 
                 if (ch == ' ') {
                     cursor += segLen
@@ -634,45 +661,100 @@ object VoiceAgentSynthesizer {
                 }
 
                 if (isVowel || ch in "lmnrvy") {
-                    val vTarget = when (ch) {
-                        'a', 'e', 'i', 'o', 'u' -> SPANISH_VOWELS[ch]!!
-                        'm', 'n' -> SPANISH_VOWELS['m']!!
-                        'l' -> VowelFormants(410f, 1380f, 2650f, 3550f)
-                        'r' -> VowelFormants(450f, 1320f, 1980f, 3420f)
-                        else -> VowelFormants(390f, 1750f, 2550f, 3550f)
-                    }
-                    val tF1 = (vTarget.f1 * userScaleF1).coerceIn(220f, 1100f)
-                    val tF2 = (vTarget.f2 * userScaleF2).coerceIn(650f, 2850f)
-                    val tF3 = (vTarget.f3 * userScaleF3).coerceIn(1850f, 3550f)
-                    val tF4 = (vTarget.f4 * userScaleF4).coerceIn(2800f, 4500f)
-                    f1Filter.setBandPassResonator(tF1, 86f, sampleRate)
-                    f2Filter.setBandPassResonator(tF2, 120f, sampleRate)
-                    f3Filter.setBandPassResonator(tF3, 170f, sampleRate)
-                    f4Filter.setBandPassResonator(tF4, 220f, sampleRate)
+                    val vTarget = phonemeFormants(ch)
+                    val targetF1 = (vTarget.f1 * userScaleF1).coerceIn(220f, 1100f)
+                    val targetF2 = (vTarget.f2 * userScaleF2).coerceIn(650f, 2850f)
+                    val targetF3 = (vTarget.f3 * userScaleF3).coerceIn(1850f, 3550f)
+                    val targetF4 = (vTarget.f4 * userScaleF4).coerceIn(2800f, 4500f)
 
-                    // Grano real de la voz editada del usuario para este fonema sonoro
+                    val nextForm = if (nextCh != ' ') phonemeFormants(nextCh) else vTarget
+                    val nextF1 = (nextForm.f1 * userScaleF1).coerceIn(220f, 1100f)
+                    val nextF2 = (nextForm.f2 * userScaleF2).coerceIn(650f, 2850f)
+
+                    val entryF1 = curF1
+                    val entryF2 = curF2
+                    val entryF3 = curF3
+                    val entryF4 = curF4
+
+                    // Grano real editado del usuario para predominio tímbrico auténtico
                     val userGrainLayer: FloatArray? = if (isVowel) {
                         selectBestUserGrain(profile, ch, segF0, idx)?.let { (gPcm, gF0) ->
-                            val raw = if (abs(ln(segF0 / max(55f, gF0)) / ln(2.0)) < 0.12) {
+                            val raw = if (abs(ln(segF0 / max(55f, gF0)) / ln(2.0)) < 0.14) {
                                 VoiceDspEngine.extendDirectPingPong(gPcm, sampleRate, durSec, 8f, 16f)
                             } else {
                                 val marks = VoiceDspEngine.detectPitchMarks(gPcm, sampleRate, gF0)
                                 VoiceDspEngine.psolaFullWave(gPcm, marks, sampleRate, segF0, durSec, 8f, 16f)
                             }
-                            val s1 = VoiceDspEngine.BiquadFilter().apply { setPeaking(tF1, sampleRate, 5.2f, 2.8f) }
-                            val s2 = VoiceDspEngine.BiquadFilter().apply { setPeaking(tF2, sampleRate, 4.6f, 3.2f) }
+                            val s1 = VoiceDspEngine.BiquadFilter().apply { setPeaking(targetF1, sampleRate, 5.4f, 2.6f) }
+                            val s2 = VoiceDspEngine.BiquadFilter().apply { setPeaking(targetF2, sampleRate, 4.8f, 3.0f) }
                             for (k in raw.indices) raw[k] = s2.process(s1.process(raw[k]))
                             raw
                         }
                     } else null
 
-                    val ampScale = if (isVowel) 0.94f else 0.50f
+                    val ampScale = when {
+                        isVowel -> 0.96f
+                        ch == 'm' || ch == 'n' -> 0.56f
+                        ch == 'r' -> 0.60f
+                        else -> 0.54f
+                    }
+                    val f2Weight = if (ch == 'm' || ch == 'n') 0.36f else 0.88f
+
                     for (i in 0 until segLen) {
                         val outIdx = cursor + i
                         if (outIdx >= buf.size) break
-                        val env = sin(PI * i / segLen).toFloat().pow(0.42f)
+                        val frac = i.toFloat() / max(1, segLen - 1)
+
+                        // Transición difónica suave cada 64 muestras (1.3 ms):
+                        // 0..25% desliza desde locus previo -> 25..78% núcleo vocal -> 78..100% anticipa siguiente fonema
+                        if (i % 64 == 0) {
+                            val f1Now: Float
+                            val f2Now: Float
+                            val f3Now: Float
+                            val f4Now: Float
+                            when {
+                                frac < 0.26f -> {
+                                    val u = (frac / 0.26f).coerceIn(0f, 1f)
+                                    val s = u * u * (3f - 2f * u)
+                                    f1Now = entryF1 + (targetF1 - entryF1) * s
+                                    f2Now = entryF2 + (targetF2 - entryF2) * s
+                                    f3Now = entryF3 + (targetF3 - entryF3) * s
+                                    f4Now = entryF4 + (targetF4 - entryF4) * s
+                                }
+                                frac > 0.78f && nextCh != ' ' -> {
+                                    val u = ((frac - 0.78f) / 0.22f).coerceIn(0f, 1f) * 0.48f
+                                    f1Now = targetF1 + (nextF1 - targetF1) * u
+                                    f2Now = targetF2 + (nextF2 - targetF2) * u
+                                    f3Now = targetF3
+                                    f4Now = targetF4
+                                }
+                                else -> {
+                                    f1Now = targetF1
+                                    f2Now = targetF2
+                                    f3Now = targetF3
+                                    f4Now = targetF4
+                                }
+                            }
+                            curF1 = f1Now; curF2 = f2Now; curF3 = f3Now; curF4 = f4Now
+                            val bw1 = if (ch == 'm' || ch == 'n') 130f else 82f
+                            f1Filter.setBandPassResonator(f1Now, bw1, sampleRate)
+                            f2Filter.setBandPassResonator(f2Now, 118f, sampleRate)
+                            f3Filter.setBandPassResonator(f3Now, 165f, sampleRate)
+                            f4Filter.setBandPassResonator(f4Now, 220f, sampleRate)
+                        }
+
+                        // Envolvente orgánica + golpe alveolar para 'r'
+                        var env = sin(PI * frac).toFloat().pow(0.36f)
+                        if (ch == 'r' && frac in 0.35f..0.62f) {
+                            env *= 0.22f
+                        }
+
+                        // Micro-jitter y shimmer fisiológico realista (evita sonido sintético rígido)
+                        jitterLfo += 2.0 * PI * 19.3 / sampleRate
+                        val microJitter = 1.0f + (sin(jitterLfo).toFloat() * 0.0038f + white() * 0.0016f)
+                        val shimmer = 1.0f + sin(jitterLfo * 0.67).toFloat() * 0.025f
                         val vib = if (ev.extraVibrato) 2.0.pow(sin(2.0 * PI * 5.6 * i / sampleRate) * 0.25 / 12.0).toFloat() else 1f
-                        phase += (segF0 * vib) / sampleRate
+                        phase += (segF0 * vib * microJitter) / sampleRate
                         if (phase >= 1.0) phase -= 1.0
                         val p = phase.toFloat()
                         val lfPulse = if (p < lf.oq) {
@@ -685,30 +767,42 @@ object VoiceAgentSynthesizer {
                         val maxH = min(14, harmonics.size)
                         val twoPiP = 2.0 * PI * phase
                         for (h in 1..maxH) hSum += harmonics[h - 1] * sin(twoPiP * h).toFloat()
-                        val glot = lfPulse * 0.52f + (hSum / (1f + maxH * 0.22f)) * 0.48f + white() * breathRatio
+                        val glot = (lfPulse * 0.50f + (hSum / (1f + maxH * 0.22f)) * 0.50f) * shimmer + white() * breathRatio
                         val lip = glot - 0.94f * prevGlot
                         prevGlot = glot
 
-                        val fSum = f1Filter.process(lip) * 1.12f * neuralBias[0] +
-                            f2Filter.process(lip) * 0.86f * neuralBias[1] +
-                            f3Filter.process(lip) * 0.44f * neuralBias[2] +
-                            f4Filter.process(lip) * 0.22f * neuralBias[3]
+                        val fSum = f1Filter.process(lip) * 1.15f * neuralBias[0] +
+                            f2Filter.process(lip) * f2Weight * neuralBias[1] +
+                            f3Filter.process(lip) * 0.46f * neuralBias[2] +
+                            f4Filter.process(lip) * 0.24f * neuralBias[3]
 
                         val y = if (userGrainLayer != null && i < userGrainLayer.size) {
-                            userGrainLayer[i] * 0.65f + fSum * 0.42f
-                        } else fSum * 0.85f
-                        buf[outIdx] = (buf[outIdx] + squilloFilter.process(chestFilter.process(y)) * env * ampScale).coerceIn(-1.6f, 1.6f)
+                            userGrainLayer[i] * 0.72f + fSum * 0.36f
+                        } else fSum * 0.88f
+                        val shaped = headResFilter.process(squilloFilter.process(maskResFilter.process(chestFilter.process(y))))
+                        buf[outIdx] = (buf[outIdx] + shaped * env * ampScale).coerceIn(-1.6f, 1.6f)
                     }
                 } else {
+                    // Consonantes oclusivas (sordas p/t/k/c/q y sonoras b/d/g con barra vocal) + fricativas multibanda
+                    val cLocus = phonemeFormants(ch)
+                    curF1 = (cLocus.f1 * userScaleF1).coerceIn(220f, 1100f)
+                    curF2 = (cLocus.f2 * userScaleF2).coerceIn(650f, 2850f)
+
                     val centerFreq = when (ch) {
-                        's', 'z', 'x' -> 5800f
-                        'f', 'h', 'j' -> 3200f
-                        't', 'd' -> 3600f
-                        'p', 'b' -> 1400f
+                        's', 'z', 'x' -> 5600f
+                        'f', 'h', 'j' -> 3100f
+                        't', 'd' -> 3500f
+                        'p', 'b' -> 1350f
                         else -> 2400f
                     }
-                    noiseFilter.setBandPassResonator(centerFreq, 1300f, sampleRate)
+                    val bwFreq = when (ch) {
+                        's', 'z', 'x' -> 1600f
+                        'p', 'b' -> 900f
+                        else -> 1300f
+                    }
+                    noiseFilter.setBandPassResonator(centerFreq, bwFreq, sampleRate)
                     val isPlosive = ch in "ptkbdgcq"
+                    val isVoicedStop = ch in "bdg"
                     val bank = profile.diphoneBank
                     val userConsonantGrain: FloatArray? = if (isPlosive && bank.plosiveGrains.isNotEmpty()) {
                         bank.plosiveGrains[idx % bank.plosiveGrains.size]
@@ -719,26 +813,34 @@ object VoiceAgentSynthesizer {
                     for (i in 0 until segLen) {
                         val outIdx = cursor + i
                         if (outIdx >= buf.size) break
+                        val frac = i.toFloat() / max(1, segLen - 1)
                         val env = if (isPlosive) {
-                            if (i > segLen / 2) exp(-8.0 * (i - segLen / 2) / segLen).toFloat() else 0.03f
+                            if (frac > 0.56f) exp(-9.5 * (frac - 0.56f)).toFloat() else 0.02f
                         } else {
-                            sin(PI * i / segLen).toFloat()
+                            sin(PI * frac).toFloat().pow(0.75f)
                         }
                         val srcNoise = if (userConsonantGrain != null) {
-                            userConsonantGrain[i % userConsonantGrain.size] * 0.72f + noiseFilter.process(white()) * 0.28f
+                            userConsonantGrain[i % userConsonantGrain.size] * 0.70f + noiseFilter.process(white()) * 0.30f
                         } else {
                             noiseFilter.process(white())
                         }
-                        buf[outIdx] = (buf[outIdx] + srcNoise * env * 0.54f).coerceIn(-1.5f, 1.5f)
+                        // Barra de sonoridad grave (voice bar) durante cierre de b/d/g
+                        val voiceBar = if (isVoicedStop && frac <= 0.60f) {
+                            phase += (segF0 * 0.92f) / sampleRate
+                            if (phase >= 1.0) phase -= 1.0
+                            sin(2.0 * PI * phase).toFloat() * 0.16f * sin(PI * (frac / 0.60f)).toFloat()
+                        } else 0f
+
+                        buf[outIdx] = (buf[outIdx] + srcNoise * env * 0.52f + voiceBar).coerceIn(-1.5f, 1.5f)
                     }
                 }
-                // Coarticulación difónica real: solapar ligeramente (~14 ms) entre fonemas contiguos
-                val overlap = if (isVowel) min(segLen / 4, (sampleRate * 0.014f).roundToInt()) else 0
+                // Coarticulación difónica real: solapar (~16 ms) entre vocales y consonantes contiguas
+                val overlap = if (isVowel || ch in "lmnr") min(segLen / 4, (sampleRate * 0.016f).roundToInt()) else min(segLen / 5, (sampleRate * 0.008f).roundToInt())
                 cursor += (segLen - overlap).coerceAtLeast(160)
             }
             // Inyectar micro-respiración real del usuario al final de frases largas
             val breathBank = profile.diphoneBank.breathGrains
-            if (breathBank.isNotEmpty() && segText.length > 26) {
+            if (breathBank.isNotEmpty() && segText.length > 24) {
                 val bGrain = breathBank[pieces.size % breathBank.size]
                 val bTake = min(bGrain.size, (sampleRate * 0.13f).roundToInt())
                 val segEnd = min(buf.size, cursor + bTake)
@@ -767,7 +869,7 @@ object VoiceAgentSynthesizer {
             formantShiftSemitones = 0f,
             noiseGateDb = -82f
         )
-        val processed = VoiceDspEngine.processChain(merged, masterDsp, sampleRate).samples
+        val processed = VoiceDspEngine.processChain(merged, masterDsp, sampleRate, dna).samples
         normalizePeak(processed, 0.88f)
         return processed
     }

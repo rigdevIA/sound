@@ -84,7 +84,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Cápsula Acústica Holográfica 3D (Oro 24k + Núcleo Zafiro reactivo a RMS/F0/Espectro) + HUD en vivo.
+ * Cápsula Acústica PBR en Cristal de Zafiro y Aro de Oro Sólido 24k (fiel a Rigadiel Voice Lab v9).
+ * Reacciona en tiempo real a RMS, F0, espectro de 32 bandas y estado de grabación/audición en vivo.
  */
 @Composable
 fun HolographicCapsule3D(
@@ -96,7 +97,7 @@ fun HolographicCapsule3D(
     val orbitAngle by inf.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(6400, easing = LinearEasing), RepeatMode.Restart),
         label = "orbit"
     )
     val energy = ((telemetry.rmsDb + 60f) / 60f).coerceIn(0.08f, 1f)
@@ -104,104 +105,188 @@ fun HolographicCapsule3D(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(176.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(198.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(
                 Brush.radialGradient(
-                    colors = listOf(SapphireDeep.copy(alpha = 0.55f), CarbonChassis, CarbonVoid)
+                    colors = listOf(Color(0xFF142133), Color(0xFF0A0E16), Color(0xFF05070B))
                 )
             )
-            .border(1.dp, GoldDeepBronze, RoundedCornerShape(12.dp))
-            .semantics { contentDescription = "Cápsula acústica holográfica 3D y telemetría de voz" }
+            .border(
+                1.2.dp,
+                Brush.linearGradient(
+                    listOf(Color(0x66FFF4C8), Gold24k.copy(alpha = 0.72f), GoldDeepBronze, CyanTelemetry.copy(alpha = 0.45f))
+                ),
+                RoundedCornerShape(24.dp)
+            )
+            .semantics { contentDescription = "Cápsula acústica PBR en cristal de zafiro y oro 24k con telemetría de voz en tiempo real" }
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val cx = size.width * 0.5f
             val cy = size.height * 0.50f
-            val baseR = min(size.width, size.height) * 0.30f
+            val domeRx = min(size.width * 0.36f, size.height * 0.66f)
+            val domeRy = size.height * 0.36f
 
-            // Rejilla holográfica sutil
-            for (i in 1..4) {
-                val r = baseR * (0.65f + i * 0.32f)
-                drawOval(
-                    color = Gold24k.copy(alpha = 0.14f),
-                    topLeft = Offset(cx - r * 1.45f, cy - r * 0.42f),
-                    size = Size(r * 2.9f, r * 0.84f),
-                    style = Stroke(width = 1.dp.toPx())
-                )
-            }
-
-            // Anillos 3D orbitales dorados y zafiro modulados por espectro real
-            val spec = telemetry.spectrumBands
-            val ringPts = 48
-            val ringPathGold = Path()
-            val ringPathSapphire = Path()
-            for (i in 0..ringPts) {
-                val theta = (i.toFloat() / ringPts) * 2f * PI.toFloat() + orbitAngle
-                val bandVal = if (spec.isNotEmpty()) spec[i % spec.size] else 0f
-                val radMod = baseR * (1.12f + bandVal * 0.38f + if (isActive) energy * 0.16f else 0f)
-                val gx = cx + cos(theta) * radMod * 1.38f
-                val gy = cy + sin(theta) * radMod * 0.46f
-                if (i == 0) ringPathGold.moveTo(gx, gy) else ringPathGold.lineTo(gx, gy)
-
-                val theta2 = -theta * 0.85f
-                val sx = cx + cos(theta2) * radMod * 0.65f
-                val sy = cy + sin(theta2) * radMod * 1.18f
-                if (i == 0) ringPathSapphire.moveTo(sx, sy) else ringPathSapphire.lineTo(sx, sy)
-            }
-            drawPath(ringPathSapphire, color = SapphireGlow.copy(alpha = 0.55f), style = Stroke(width = 1.6.dp.toPx()))
-            drawPath(ringPathGold, color = GoldChampagne.copy(alpha = 0.80f), style = Stroke(width = 1.8.dp.toPx()))
-
-            // Cuerpo de cápsula condensador de estudio (oro cepillado + rejilla)
-            val capW = baseR * 0.92f
-            val capH = baseR * 1.56f
-            drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(GoldDeepBronze, Gold24k, GoldHighlight, Gold24k, GoldDeepBronze)
+            // Reflejo difuso en el suelo de obsidiana (cáustica dorada + cian)
+            drawOval(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        if (isActive) CyanTelemetry.copy(alpha = 0.24f + energy * 0.16f) else Gold24k.copy(alpha = 0.16f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, size.height * 0.90f),
+                    radius = domeRx * 1.18f
                 ),
-                topLeft = Offset(cx - capW / 2f, cy - capH / 2f),
-                size = Size(capW, capH),
-                cornerRadius = CornerRadius(capW / 2f, capW / 2f)
+                topLeft = Offset(cx - domeRx * 1.15f, size.height * 0.76f),
+                size = Size(domeRx * 2.3f, size.height * 0.24f)
             )
-            // Núcleo interior zafiro luminoso (pulsa con energía real)
-            val coreR = capW * (0.30f + energy * 0.16f)
+
+            // 1. Aro exterior de Oro 24k cepillado (PBR conic bevel)
+            val outerRx = domeRx * 1.07f
+            val outerRy = domeRy * 1.10f
+            drawOval(
+                brush = Brush.sweepGradient(
+                    colors = listOf(
+                        GoldDeepBronze,
+                        Gold24k,
+                        Color(0xFFFFF4C8),
+                        GoldChampagne,
+                        GoldBurnished,
+                        Gold24k,
+                        Color(0xFFFFF2BE),
+                        GoldDeepBronze
+                    ),
+                    center = Offset(cx, cy)
+                ),
+                topLeft = Offset(cx - outerRx, cy - outerRy),
+                size = Size(outerRx * 2f, outerRy * 2f)
+            )
+
+            // 2. Chaflán interior mecanizado en obsidiana (aro interno)
+            val innerRx = domeRx * 0.98f
+            val innerRy = domeRy * 0.99f
+            drawOval(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFF04060A), Color(0xFF121824), Color(0xFF05070C)),
+                    startY = cy - innerRy,
+                    endY = cy + innerRy
+                ),
+                topLeft = Offset(cx - innerRx, cy - innerRy),
+                size = Size(innerRx * 2f, innerRy * 2f)
+            )
+
+            // 3. Domo de Cristal de Zafiro óptico con profundidad interior
+            val glassRx = domeRx * 0.93f
+            val glassRy = domeRy * 0.92f
+            drawOval(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        if (isActive) Color(0xFF103445) else Color(0xFF0D2036),
+                        Color(0xFF07111E),
+                        Color(0xFF03060B)
+                    ),
+                    center = Offset(cx, cy - glassRy * 0.12f),
+                    radius = glassRx * 1.15f
+                ),
+                topLeft = Offset(cx - glassRx, cy - glassRy),
+                size = Size(glassRx * 2f, glassRy * 2f)
+            )
+
+            // Núcleo de plasma acústico interior reactivo a RMS
+            val plasmaR = min(glassRx, glassRy) * (0.48f + energy * 0.42f)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(CyanTelemetry, SapphireGlow, SapphireDeep.copy(alpha = 0.2f)),
-                    center = Offset(cx, cy - capH * 0.12f),
-                    radius = coreR * 1.6f
+                    colors = listOf(
+                        if (isActive) NeonCyanGlow.copy(alpha = 0.55f + energy * 0.30f) else GoldChampagne.copy(alpha = 0.34f),
+                        if (isActive) SapphireGlow.copy(alpha = 0.28f) else Gold24k.copy(alpha = 0.14f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = plasmaR * 1.6f
                 ),
-                radius = coreR,
-                center = Offset(cx, cy - capH * 0.12f)
+                radius = plasmaR * 1.6f,
+                center = Offset(cx, cy)
             )
-            // Malla acústica horizontal de la cápsula
-            for (k in -4..4) {
-                val yLine = cy + k * (capH * 0.085f)
-                drawLine(
-                    color = CarbonVoid.copy(alpha = 0.52f),
-                    start = Offset(cx - capW * 0.44f, yLine),
-                    end = Offset(cx + capW * 0.44f, yLine),
-                    strokeWidth = 1.2.dp.toPx()
-                )
+
+            // Ondas sonoras 3D dobles (Oro + Cian) moduladas por el espectro FFT real
+            val spec = telemetry.spectrumBands
+            val pts = 64
+            val waveGold = Path()
+            val waveCyan = Path()
+            for (i in 0..pts) {
+                val frac = i.toFloat() / pts
+                val x = cx - glassRx * 0.84f + frac * glassRx * 1.68f
+                val env = sin(frac * PI).toFloat()
+                val band = if (spec.isNotEmpty()) spec[(i * spec.size / (pts + 1)).coerceIn(0, spec.lastIndex)] else 0f
+                val amp = glassRy * (0.14f + energy * 0.36f + band * 0.42f) * env
+                val yG = cy + sin(frac * 14f + orbitAngle * 2f) * amp
+                val yC = cy + cos(frac * 10f - orbitAngle * 2.4f) * amp * 0.78f
+                if (i == 0) {
+                    waveGold.moveTo(x, yG)
+                    waveCyan.moveTo(x, yC)
+                } else {
+                    waveGold.lineTo(x, yG)
+                    waveCyan.lineTo(x, yC)
+                }
             }
-            // Bisel metálico central
-            drawLine(
-                color = GoldHighlight,
-                start = Offset(cx - capW * 0.52f, cy + capH * 0.12f),
-                end = Offset(cx + capW * 0.52f, cy + capH * 0.12f),
-                strokeWidth = 2.5.dp.toPx()
+            drawPath(waveCyan, color = NeonCyanGlow.copy(alpha = 0.78f), style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(waveGold, color = Color(0xFFFFF2BE), style = Stroke(width = 2.3.dp.toPx(), cap = StrokeCap.Round))
+
+            // Anillo orbital fino ecuatorial
+            val orbPath = Path()
+            for (i in 0..48) {
+                val theta = (i.toFloat() / 48f) * 2f * PI.toFloat() + orbitAngle
+                val b = if (spec.isNotEmpty()) spec[i % spec.size] else 0f
+                val ox = cx + cos(theta) * glassRx * (0.68f + b * 0.18f)
+                val oy = cy + sin(theta) * glassRy * (0.36f + b * 0.16f)
+                if (i == 0) orbPath.moveTo(ox, oy) else orbPath.lineTo(ox, oy)
+            }
+            drawPath(orbPath, color = Gold24k.copy(alpha = 0.55f), style = Stroke(width = 1.2.dp.toPx()))
+
+            // 4. Cáustica óptica inferior dentro del zafiro
+            drawArc(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, CyanTelemetry.copy(alpha = 0.65f), GoldHighlight.copy(alpha = 0.75f), Color.Transparent)
+                ),
+                startAngle = 25f,
+                sweepAngle = 130f,
+                useCenter = false,
+                topLeft = Offset(cx - glassRx * 0.92f, cy - glassRy * 0.90f),
+                size = Size(glassRx * 1.84f, glassRy * 1.80f),
+                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // 5. Reflejo especular curvo superior del domo de cristal de zafiro
+            drawOval(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0x55FFFFFF), Color(0x18FFFFFF), Color.Transparent),
+                    startY = cy - glassRy * 0.88f,
+                    endY = cy - glassRy * 0.05f
+                ),
+                topLeft = Offset(cx - glassRx * 0.74f, cy - glassRy * 0.86f),
+                size = Size(glassRx * 1.48f, glassRy * 0.72f)
+            )
+            drawArc(
+                color = Color(0x99FFFDF6),
+                startAngle = 205f,
+                sweepAngle = 130f,
+                useCenter = false,
+                topLeft = Offset(cx - glassRx * 0.94f, cy - glassRy * 0.92f),
+                size = Size(glassRx * 1.88f, glassRy * 1.84f),
+                style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
             )
         }
 
-        // HUD Telemetría de 4 esquinas
+        // HUD Telemetría en 4 esquinas con estilo esmalte/obsidiana
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(10.dp)
         ) {
-            Text("F0 LIVE", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PewterText)
+            Text("F0 VIVO", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PewterText)
             Text(
-                text = if (telemetry.detectedF0Hz > 0f) "${telemetry.detectedF0Hz.toInt()} Hz (${telemetry.pitchNoteLabel})" else "-- Hz",
-                style = MaterialTheme.typography.labelMedium,
+                text = if (telemetry.detectedF0Hz > 0f) "${telemetry.detectedF0Hz.toInt()} Hz · ${telemetry.pitchNoteLabel}" else "-- Hz",
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold),
                 color = GoldHighlight
             )
         }
@@ -214,8 +299,8 @@ fun HolographicCapsule3D(
             Text("GLOTIS Rd", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PewterText)
             Text(
                 text = String.format("%.2f", telemetry.rdLive),
-                style = MaterialTheme.typography.labelMedium,
-                color = CyanTelemetry
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold),
+                color = NeonCyanGlow
             )
         }
         Column(
@@ -226,7 +311,7 @@ fun HolographicCapsule3D(
             Text("LUFS INT", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PewterText)
             Text(
                 text = if (telemetry.lufsIntegrated > -69f) String.format("%.1f LUFS", telemetry.lufsIntegrated) else "-- LUFS",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                 color = GoldChampagne
             )
         }
@@ -240,12 +325,13 @@ fun HolographicCapsule3D(
             val tpColor = if (telemetry.truePeakDbtp > -0.8f) LedCrimson else LedEmerald
             Text(
                 text = if (telemetry.truePeakDbtp > -69f) String.format("%.1f dBTP", telemetry.truePeakDbtp) else "-- dBTP",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                 color = tpColor
             )
         }
     }
 }
+
 
 /**
  * Monitor Anatómico 3D de Alta Definición Reactivo en Tiempo Real:

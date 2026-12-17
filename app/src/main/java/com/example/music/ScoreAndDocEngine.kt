@@ -31,14 +31,42 @@ object ScoreAndDocEngine {
 
     fun extractDocumentText(fileName: String, bytes: ByteArray): Pair<String, String> {
         val lower = fileName.lowercase()
+        val head = if (bytes.size >= 8) String(bytes, 0, min(64, bytes.size), StandardCharsets.ISO_8859_1) else ""
         return when {
             lower.endsWith(".docx") -> extractDocx(bytes) to "DOCX (word/document.xml)"
-            lower.endsWith(".pdf") -> extractPdf(bytes) to "PDF (FlateDecode + BT/ET)"
+            lower.endsWith(".pdf") || head.startsWith("%PDF") -> extractPdf(bytes) to "PDF (FlateDecode + BT/ET)"
+            lower.endsWith(".rtf") || head.startsWith("{\\rtf") -> extractRtf(bytes) to "RTF (Texto enriquecido)"
+            lower.endsWith(".html") || lower.endsWith(".htm") || lower.endsWith(".xml") -> extractMarkup(bytes) to "HTML/XML"
             else -> {
                 val raw = bytes.toString(StandardCharsets.UTF_8).removePrefix("\uFEFF")
-                cleanExtractedText(raw) to "Texto plano UTF-8"
+                cleanExtractedText(raw) to "Texto UTF-8"
             }
         }
+    }
+
+    private fun extractRtf(bytes: ByteArray): String {
+        val raw = String(bytes, StandardCharsets.ISO_8859_1)
+        val noGroups = raw
+            .replace(Regex("\\{\\\\\\*\\\\[^{}]*\\}"), " ")
+            .replace(Regex("\\\\par\\b|\\\\line\\b"), "\n")
+            .replace(Regex("\\\\'([0-9a-fA-F]{2})")) { m ->
+                val code = m.groupValues[1].toIntOrNull(16) ?: 32
+                code.toChar().toString()
+            }
+            .replace(Regex("\\\\[a-zA-Z]+-?\\d* ?"), "")
+            .replace("{", "")
+            .replace("}", "")
+        return cleanExtractedText(noGroups)
+    }
+
+    private fun extractMarkup(bytes: ByteArray): String {
+        val raw = bytes.toString(StandardCharsets.UTF_8)
+        val stripped = raw
+            .replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("</?(?:p|div|br|li|h[1-6]|tr)[^>]*>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<[^>]+>"), " ")
+        return cleanExtractedText(unescapeXml(stripped))
     }
 
     private fun extractDocx(bytes: ByteArray): String {
