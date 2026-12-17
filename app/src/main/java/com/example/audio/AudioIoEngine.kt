@@ -11,8 +11,12 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaRecorder
 import android.net.Uri
+import android.os.Process
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -20,6 +24,7 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -444,28 +449,25 @@ class AudioIoEngine {
     }
 
     /**
-     * Motor de Audición y Edición en Tiempo Real (<12 ms por bloque a 48 kHz):
-     * Reproduce la voz grabada/subida aplicando EN VIVO todos los sliders de:
-     * - Preamp, Noise Gate, HPF 80 Hz
-     * - Pitch Shift en tiempo real (línea de retardo dual con crossfade Hann sin clics)
-     * - Formant Shift + Longitud de Tracto + Resonadores Biomecánicos (Pecho, Máscara, Squillo, Cabeza, Glotis Rd)
-     * - EQ Paramétrico 4 Bandas + Compresor FET/Opto + De-Esser + Calidez de Válvula
-     * - Reverb Schroeder por Espacio Acústico + Limitador True-Peak
-     * Cualquier barra que mueva el usuario transforma el sonido AL INSTANTE y alimenta los visualizadores 3D.
+     * Motor de Audición y Edición en Tiempo Real Sin Bloqueos (48 kHz · 512 muestras ≈ 10.6 ms):
+     * - Hilo de audio prioritario (URGENT_AUDIO) con CERO asignaciones por bloque y lectura atómica (@Volatile).
+     * - Procesa en vivo PSOLA sincrónico (F0 Objetivo + Semitonos), Voz de Pecho, Voz de Cabeza,
+     *   Resonancia/Formantes, Eco Analógico, Sintetizador Vocal, EQ 4B, Dinámica, Válvula y Reverb.
+     * - La telemetría (RMS/Peak/FFT 32-bandas/F0) corre en una corrutina desacoplada a ~16 fps
+     *   para que jamás bloquee ni produzca cortes en AudioTrack.
      */
     suspend fun playRawWithLiveDsp(
         rawSamples: FloatArray,
         sampleRate: Int = VoiceDspEngine.TARGET_SAMPLE_RATE,
-        getDspSettings: () -> com.example.model.VoiceDspSettings,
-        getBiomechDna: () -> com.example.model.BiomechDna,
-        getLoopEnabled: () -> Boolean,
+        sourceBaseF0Hz: Float = 148f,
+        getLiveParams: () -> LiveVoiceParams,
         onLiveMeter: (rmsDb: Float, peakDb: Float, f0Hz: Float, spectrum: List<Float>, gainReductionDb: Float, progress: Float) -> Unit,
         onComplete: () -> Unit
-    ) = withContext(Dispatchers.IO) {
+    ) = coroutineScope {
         stopPlayback()
         if (rawSamples.isEmpty()) {
             onComplete()
-            return@withContext
+            return@coroutineScope
         }
 
         val minBuf = AudioTrack.getMinBufferSize(
@@ -489,298 +491,112 @@ class AudioIoEngine {
                     .build()
             )
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(minBuf)
+            .setBufferSizeInBytes((minBuf * 2).coerceAtLeast(4096))
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
 
         activeTrack = track
         isPlayingFlag.set(true)
 
-        // Filtros persistentes entre bloques para 0 clics al mover barras en vivo
-        val hpf80 = VoiceDspEngine.BiquadFilter().apply { setHighPass(80f, sampleRate, 0.707f) }
-        val dcBlock = VoiceDspEngine.BiquadFilter().apply { setHighPass(28f, sampleRate, 0.707f) }
-        val lowEq = VoiceDspEngine.BiquadFilter()
-        val lowMidEq = VoiceDspEngine.BiquadFilter()
-        val highMidEq = VoiceDspEngine.BiquadFilter()
-        val highEq = VoiceDspEngine.BiquadFilter()
-        val chestF = VoiceDspEngine.BiquadFilter()
-        val maskF = VoiceDspEngine.BiquadFilter()
-        val squilloF = VoiceDspEngine.BiquadFilter()
-        val headF = VoiceDspEngine.BiquadFilter()
-        val tractF = VoiceDspEngine.BiquadFilter()
-        val formantTiltF = VoiceDspEngine.BiquadFilter()
-        val formantPeakF = VoiceDspEngine.BiquadFilter()
-        val sibBp = VoiceDspEngine.BiquadFilter().apply { setBandPassResonator(6800f, 2800f, sampleRate) }
+        // Doble búfer lock-free entre hilo de audio (productor) y telemetría UI (consumidor)
+        val telemetryWindowSize = 1024
+        val telemetryRing = FloatArray(telemetryWindowSize)
+        val telemetrySeq = AtomicLong(0L)
+        val sharedTelemetry = object {
+            @Volatile var ringPos: Int = 0
+            @Volatile var grDb: Float = 0f
+            @Volatile var progress: Float = 0f
+            @Volatile var targetF0: Float = sourceBaseF0Hz
+        }
 
-        // Línea de retardo circular para Pitch Shift en tiempo real (doble tap Hann)
-        val pitchBufSize = 4096
-        val pitchMask = pitchBufSize - 1
-        val pitchRing = FloatArray(pitchBufSize)
-        var pitchWrite = 0
-        var pitchPhase = 0.0
-        val pitchWindowSamples = (sampleRate * 0.028).coerceIn(512.0, 2048.0)
+        // Corrutina desacoplada de telemetría (~16 fps): nunca frena ni compite con AudioTrack
+        val telemetryJob = launch(Dispatchers.Default) {
+            val localCopy = FloatArray(telemetryWindowSize)
+            var lastSeenSeq = 0L
+            while (isPlayingFlag.get() && isActive) {
+                delay(62)
+                val seq = telemetrySeq.get()
+                if (seq == lastSeenSeq) continue
+                lastSeenSeq = seq
 
-        // Reverb Schroeder persistente en tiempo real
-        val scaleSr = sampleRate / 48000f
-        val combDelays = intArrayOf(
-            (1117 * scaleSr).roundToInt().coerceAtLeast(32),
-            (1307 * scaleSr).roundToInt().coerceAtLeast(32),
-            (1557 * scaleSr).roundToInt().coerceAtLeast(32),
-            (1789 * scaleSr).roundToInt().coerceAtLeast(32)
-        )
-        val combBufs = Array(combDelays.size) { FloatArray(combDelays[it]) }
-        val combIdx = IntArray(combDelays.size)
-        val combStore = FloatArray(combDelays.size)
-        val apDelays = intArrayOf(
-            (225 * scaleSr).roundToInt().coerceAtLeast(16),
-            (556 * scaleSr).roundToInt().coerceAtLeast(16)
-        )
-        val apBufs = Array(apDelays.size) { FloatArray(apDelays[it]) }
-        val apIdx = IntArray(apDelays.size)
-
-        // Estados de envolvente persistentes
-        var gateEnv = 0f
-        var gateOpen = true
-        var gateGain = 1f
-        var fetEnv = 1e-5f
-        var optoEnv = 1e-5f
-        var sibEnv = 1e-5f
-        var limGain = 1f
-        val gateAtt = kotlin.math.exp(-1.0 / (0.003 * sampleRate)).toFloat()
-        val gateRel = kotlin.math.exp(-1.0 / (0.085 * sampleRate)).toFloat()
-        val fetAtt = kotlin.math.exp(-1.0 / (0.0025 * sampleRate)).toFloat()
-        val fetRel = kotlin.math.exp(-1.0 / (0.048 * sampleRate)).toFloat()
-        val optoAtt = kotlin.math.exp(-1.0 / (0.018 * sampleRate)).toFloat()
-        val optoRel = kotlin.math.exp(-1.0 / (0.200 * sampleRate)).toFloat()
-        val limRel = kotlin.math.exp(-1.0 / (0.040 * sampleRate)).toFloat()
-
-        // Cache de coeficientes para recalcular solo cuando el usuario mueve una barra
-        var lastEqL = Float.NaN; var lastEqLM = Float.NaN; var lastEqHM = Float.NaN; var lastEqH = Float.NaN
-        var lastChest = Float.NaN; var lastMask = Float.NaN; var lastSquillo = Float.NaN; var lastHead = Float.NaN
-        var lastTract = Float.NaN; var lastFormant = Float.NaN
-
-        val blockSize = 512 // 10.6 ms a 48 kHz
-        val pcmBuf = ShortArray(blockSize)
-        val analysisRing = FloatArray(2048)
-        var analysisPos = 0
-        var framesSinceUi = 0
-        var offset = 0
+                val startPos = sharedTelemetry.ringPos
+                for (k in 0 until telemetryWindowSize) {
+                    localCopy[k] = telemetryRing[(startPos + k) % telemetryWindowSize]
+                }
+                val (rmsDb, peakDb) = VoiceDspEngine.computeRmsAndPeakDb(localCopy)
+                val spec = VoiceDspEngine.computeSpectrumBands(localCopy, sampleRate, 32)
+                val measuredF0 = if (rmsDb > -42f) {
+                    val yin = VoiceDspEngine.detectPitchYin(localCopy, sampleRate)
+                    if (yin > 55f) yin else sharedTelemetry.targetF0
+                } else 0f
+                onLiveMeter(rmsDb, peakDb, measuredF0, spec, sharedTelemetry.grDb, sharedTelemetry.progress)
+            }
+        }
 
         try {
-            track.play()
-            while (isPlayingFlag.get() && isActive) {
-                if (offset >= rawSamples.size) {
-                    if (getLoopEnabled()) {
-                        offset = 0
-                    } else {
-                        break
-                    }
-                }
-                val dsp = getDspSettings()
-                val dna = getBiomechDna()
-
-                // Actualizar coeficientes biquad instantáneamente si cambió algún slider
-                if (dsp.eqLowDb != lastEqL) { lowEq.setLowShelf(115f, sampleRate, dsp.eqLowDb); lastEqL = dsp.eqLowDb }
-                if (dsp.eqLowMidDb != lastEqLM) { lowMidEq.setPeaking(450f, sampleRate, dsp.eqLowMidDb, 1.15f); lastEqLM = dsp.eqLowMidDb }
-                if (dsp.eqHighMidDb != lastEqHM) { highMidEq.setPeaking(2800f, sampleRate, dsp.eqHighMidDb, 1.25f); lastEqHM = dsp.eqHighMidDb }
-                if (dsp.eqHighDb != lastEqH) { highEq.setHighShelf(8200f, sampleRate, dsp.eqHighDb); lastEqH = dsp.eqHighDb }
-
-                val chestGain = ((dna.chestPct - 62f) * 0.16f).coerceIn(-8f, 9f)
-                val maskGain = ((dna.maskPct - 52f) * 0.15f).coerceIn(-7f, 8f)
-                val squilloGain = ((dna.squilloPct - 54f) * 0.17f).coerceIn(-7f, 9f)
-                val headGain = ((dna.headPct - 58f) * 0.14f + (dna.rd - 0.92f) * 1.45f).coerceIn(-8f, 9f)
-                val tractTilt = ((17.0f - dna.tractLengthCm) * 1.55f).coerceIn(-6.5f, 6.5f)
-                if (chestGain != lastChest) { chestF.setPeaking(185f, sampleRate, chestGain, 0.95f); lastChest = chestGain }
-                if (maskGain != lastMask) { maskF.setPeaking(1350f, sampleRate, maskGain, 1.35f); lastMask = maskGain }
-                if (squilloGain != lastSquillo) { squilloF.setPeaking(3050f, sampleRate, squilloGain, 1.75f); lastSquillo = squilloGain }
-                if (headGain != lastHead) { headF.setHighShelf(4400f, sampleRate, headGain, 0.85f); lastHead = headGain }
-                if (tractTilt != lastTract) { tractF.setHighShelf(1150f, sampleRate, tractTilt, 0.72f); lastTract = tractTilt }
-                if (dsp.formantShiftSemitones != lastFormant) {
-                    val fShift = dsp.formantShiftSemitones.coerceIn(-12f, 12f)
-                    formantTiltF.setHighShelf(1300f, sampleRate, (fShift * 0.72f).coerceIn(-8.5f, 8.5f), 0.70f)
-                    val peakFreq = (1450f * Math.pow(2.0, fShift / 12.0).toFloat()).coerceIn(520f, 3900f)
-                    formantPeakF.setPeaking(peakFreq, sampleRate, (kotlin.math.abs(fShift) * 0.45f).coerceIn(0f, 5.5f), 1.45f)
-                    lastFormant = dsp.formantShiftSemitones
+            withContext(Dispatchers.IO) {
+                try {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+                } catch (_: Throwable) {
+                    // Ignorar si la plataforma restringe prioridad
                 }
 
-                val preampLin = VoiceDspEngine.dbToLinear(dsp.preampGainDb)
-                val gateOpenLin = VoiceDspEngine.dbToLinear(dsp.noiseGateDb)
-                val gateCloseLin = VoiceDspEngine.dbToLinear(dsp.noiseGateDb - 4.5f)
-                val hpfAmt = if (dsp.stripEnabled) (dsp.hpfDePlosivePct / 100f).coerceIn(0f, 1f) else 0f
-                val pitchRatio = Math.pow(2.0, dsp.pitchShiftSemitones.toDouble() / 12.0)
-                val usePitchShift = !dsp.bypass && kotlin.math.abs(dsp.pitchShiftSemitones) > 0.08f
-                val pitchDelta = (1.0 - pitchRatio) / pitchWindowSamples
-                val makeupLin = VoiceDspEngine.dbToLinear(dsp.compMakeupDb)
-                val fetOptoMix = if (dsp.stripEnabled) (dsp.fetOptoAmountPct / 100f).coerceIn(0f, 1f) else 0f
-                val deEssAmt = if (dsp.stripEnabled) (dsp.deEsserPct / 100f).coerceIn(0f, 1f) else 0f
-                val warmthDrive = 1f + dsp.tubeWarmth * 4.5f
-                val warmthNorm = 1f / kotlin.math.tanh(warmthDrive.toDouble()).toFloat().coerceAtLeast(0.1f)
-                val supportScale = (0.72f + (dna.supportPs / 100f) * 0.42f).coerceIn(0.65f, 1.25f)
-                val ceilingLin = VoiceDspEngine.dbToLinear(dsp.truePeakCeilingDb.coerceIn(-4.0f, -0.1f))
-                val revMix = if (dsp.reverbSpace == com.example.model.ReverbSpace.SECO) 0f else dsp.reverbMix.coerceIn(0f, 0.85f)
-                val (maxFb, damp) = when (dsp.reverbSpace) {
-                    com.example.model.ReverbSpace.ESTUDIO -> 0.72f to 0.34f
-                    com.example.model.ReverbSpace.PLACA -> 0.84f to 0.24f
-                    com.example.model.ReverbSpace.CATEDRAL -> 0.91f to 0.19f
-                    com.example.model.ReverbSpace.SECO -> 0f to 0.4f
-                }
-                val revFb = (0.42f + dsp.reverbDecay * 0.46f).coerceAtMost(maxFb)
+                val processor = LiveVoiceDspProcessor(
+                    sampleRate = sampleRate,
+                    sourceBaseF0Hz = sourceBaseF0Hz
+                )
+                val blockSize = 512 // 10.67 ms a 48 kHz
+                val floatBlock = FloatArray(blockSize)
+                val pcmBuf = ShortArray(blockSize)
+                val fadeInSamples = (sampleRate * 0.008f).roundToInt().coerceAtLeast(64)
+                var totalOutSamples = 0
+                var offset = 0
+                var ringWrite = 0
 
-                var blockMaxGr = 0f
-                var i = 0
-                while (i < blockSize) {
+                track.play()
+                while (isPlayingFlag.get() && isActive) {
+                    val params = getLiveParams()
                     if (offset >= rawSamples.size) {
-                        if (getLoopEnabled()) offset = 0 else break
-                    }
-                    var x = rawSamples[offset++]
-
-                    if (!dsp.bypass) {
-                        // 1. Preamp + Noise Gate
-                        x *= preampLin
-                        val axIn = kotlin.math.abs(x)
-                        gateEnv = if (axIn > gateEnv) gateAtt * gateEnv + (1f - gateAtt) * axIn
-                        else gateRel * gateEnv + (1f - gateRel) * axIn
-                        if (gateOpen && gateEnv < gateCloseLin) gateOpen = false
-                        else if (!gateOpen && gateEnv >= gateOpenLin) gateOpen = true
-                        gateGain = gateGain * 0.992f + (if (gateOpen) 1f else 0.03f) * 0.008f
-                        x *= gateGain
-
-                        // 2. HPF 80 Hz
-                        if (hpfAmt > 0.02f) {
-                            val hp = hpf80.process(x)
-                            x = x * (1f - hpfAmt) + hp * hpfAmt
+                        if (params.loopEnabled) {
+                            offset = 0
+                        } else {
+                            break
                         }
-
-                        // 3. Pitch Shift en vivo (doble tap Hann en anillo circular)
-                        pitchRing[pitchWrite] = x
-                        if (usePitchShift) {
-                            val ph1 = pitchPhase
-                            val ph2 = (pitchPhase + 0.5) % 1.0
-                            val d1 = ph1 * pitchWindowSamples
-                            val d2 = ph2 * pitchWindowSamples
-                            val r1 = (pitchWrite - d1 + pitchBufSize * 4.0) % pitchBufSize
-                            val r2 = (pitchWrite - d2 + pitchBufSize * 4.0) % pitchBufSize
-                            val i1 = r1.toInt() and pitchMask
-                            val f1 = (r1 - i1).toFloat()
-                            val s1 = pitchRing[i1] * (1f - f1) + pitchRing[(i1 + 1) and pitchMask] * f1
-                            val i2 = r2.toInt() and pitchMask
-                            val f2 = (r2 - i2).toFloat()
-                            val s2 = pitchRing[i2] * (1f - f2) + pitchRing[(i2 + 1) and pitchMask] * f2
-                            val w1 = (0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * ph1)).toFloat()
-                            val w2 = (0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * ph2)).toFloat()
-                            x = s1 * w1 + s2 * w2
-                            pitchPhase = (pitchPhase + pitchDelta) % 1.0
-                            if (pitchPhase < 0.0) pitchPhase += 1.0
-                        }
-                        pitchWrite = (pitchWrite + 1) and pitchMask
-
-                        // 4. Formantes + Resonadores Biomecánicos en vivo
-                        x *= supportScale
-                        if (kotlin.math.abs(dsp.formantShiftSemitones) > 0.08f) {
-                            x = formantPeakF.process(formantTiltF.process(x))
-                        }
-                        if (kotlin.math.abs(chestGain) > 0.08f) x = chestF.process(x)
-                        if (kotlin.math.abs(maskGain) > 0.08f) x = maskF.process(x)
-                        if (kotlin.math.abs(squilloGain) > 0.08f) x = squilloF.process(x)
-                        if (kotlin.math.abs(headGain) > 0.08f) x = headF.process(x)
-                        if (kotlin.math.abs(tractTilt) > 0.08f) x = tractF.process(x)
-
-                        // 5. EQ 4 Bandas en vivo
-                        if (kotlin.math.abs(dsp.eqLowDb) > 0.05f) x = lowEq.process(x)
-                        if (kotlin.math.abs(dsp.eqLowMidDb) > 0.05f) x = lowMidEq.process(x)
-                        if (kotlin.math.abs(dsp.eqHighMidDb) > 0.05f) x = highMidEq.process(x)
-                        if (kotlin.math.abs(dsp.eqHighDb) > 0.05f) x = highEq.process(x)
-
-                        // 6. Compresor FET + Opto + De-Esser + Válvula
-                        val ax = kotlin.math.abs(x)
-                        fetEnv = if (ax > fetEnv) fetAtt * fetEnv + (1f - fetAtt) * ax else fetRel * fetEnv + (1f - fetRel) * ax
-                        val overFet = VoiceDspEngine.linearToDb(fetEnv) - dsp.compThresholdDb
-                        val grFet = if (overFet > 0f && dsp.compRatio > 1.01f) overFet * (1f - 1f / dsp.compRatio) else 0f
-                        x *= VoiceDspEngine.dbToLinear(-grFet)
-
-                        var grOpto = 0f
-                        if (fetOptoMix > 0.02f) {
-                            val ax2 = kotlin.math.abs(x)
-                            optoEnv = if (ax2 > optoEnv) optoAtt * optoEnv + (1f - optoAtt) * ax2 else optoRel * optoEnv + (1f - optoRel) * ax2
-                            val overOpto = VoiceDspEngine.linearToDb(optoEnv) - (dsp.compThresholdDb - 2f)
-                            if (overOpto > 0f) {
-                                grOpto = overOpto * 0.45f * fetOptoMix
-                                x *= VoiceDspEngine.dbToLinear(-grOpto)
-                            }
-                        }
-                        val grTotal = grFet + grOpto
-                        if (grTotal > blockMaxGr) blockMaxGr = grTotal
-                        x *= makeupLin
-
-                        if (deEssAmt > 0.02f) {
-                            val sib = sibBp.process(x)
-                            sibEnv = sibEnv * 0.96f + kotlin.math.abs(sib) * 0.04f
-                            val sibThresh = 0.065f * (1.25f - deEssAmt * 0.65f)
-                            if (sibEnv > sibThresh) {
-                                val cut = ((sibEnv - sibThresh) / sibEnv * deEssAmt * 0.85f).coerceIn(0f, 0.78f)
-                                x -= sib * cut
-                            }
-                        }
-
-                        if (dsp.tubeWarmth > 0.01f) {
-                            val shaped = kotlin.math.tanh((x * warmthDrive + 0.04f * dsp.tubeWarmth).toDouble()).toFloat() * warmthNorm
-                            x = x * (1f - dsp.tubeWarmth * 0.65f) + shaped * (dsp.tubeWarmth * 0.65f)
-                        }
-                        x = dcBlock.process(x)
-
-                        // 7. Reverb Schroeder en vivo
-                        if (revMix > 0.01f) {
-                            var wet = 0f
-                            for (c in combDelays.indices) {
-                                val cb = combBufs[c]
-                                val ci = combIdx[c]
-                                val del = cb[ci]
-                                combStore[c] = del * (1f - damp) + combStore[c] * damp
-                                cb[ci] = x + combStore[c] * revFb
-                                combIdx[c] = (ci + 1) % cb.size
-                                wet += del
-                            }
-                            wet *= 0.25f
-                            for (a in apDelays.indices) {
-                                val ab = apBufs[a]
-                                val ai = apIdx[a]
-                                val bo = ab[ai]
-                                val yAp = -wet + bo
-                                ab[ai] = wet + bo * 0.5f
-                                apIdx[a] = (ai + 1) % ab.size
-                                wet = yAp
-                            }
-                            x = x * (1f - revMix * 0.45f) + wet * revMix
-                        }
-
-                        // 8. Limitador True-Peak suave
-                        val absOut = kotlin.math.abs(x)
-                        val need = if (absOut > ceilingLin) ceilingLin / absOut else 1f
-                        limGain = if (need < limGain) need else limGain * limRel + (1f - limRel)
-                        x = (x * limGain).coerceIn(-ceilingLin, ceilingLin)
                     }
 
-                    val safeX = if (x.isFinite()) x.coerceIn(-1f, 1f) else 0f
-                    pcmBuf[i] = (safeX * 32767f).roundToInt().toShort()
-                    analysisRing[analysisPos] = safeX
-                    analysisPos = (analysisPos + 1) % analysisRing.size
-                    i++
-                }
+                    val (nextOffset, written) = processor.processBlock(
+                        rawSource = rawSamples,
+                        startOffset = offset,
+                        outFloat = floatBlock,
+                        blockLength = blockSize,
+                        params = params
+                    )
+                    offset = nextOffset
+                    if (written <= 0) break
 
-                if (i > 0) {
-                    track.write(pcmBuf, 0, i)
-                    framesSinceUi += i
-                    if (framesSinceUi >= 1536) {
-                        framesSinceUi = 0
-                        val (rmsDb, peakDb) = VoiceDspEngine.computeRmsAndPeakDb(analysisRing)
-                        val f0 = VoiceDspEngine.detectPitchYin(analysisRing, sampleRate)
-                        val spec = VoiceDspEngine.computeSpectrumBands(analysisRing, sampleRate, 32)
-                        val progress = offset.toFloat() / rawSamples.size.coerceAtLeast(1)
-                        onLiveMeter(rmsDb, peakDb, f0, spec, blockMaxGr, progress)
+                    for (i in 0 until written) {
+                        var s = floatBlock[i]
+                        if (totalOutSamples < fadeInSamples) {
+                            s *= (totalOutSamples.toFloat() / fadeInSamples)
+                        }
+                        totalOutSamples++
+                        pcmBuf[i] = (s * 32767f).roundToInt().coerceIn(-32768, 32767).toShort()
+                        telemetryRing[ringWrite] = s
+                        ringWrite = (ringWrite + 1) % telemetryWindowSize
                     }
+
+                    sharedTelemetry.ringPos = ringWrite
+                    sharedTelemetry.grDb = processor.lastBlockMaxGainReductionDb
+                    sharedTelemetry.progress = offset.toFloat() / rawSamples.size.coerceAtLeast(1)
+                    sharedTelemetry.targetF0 = processor.lastEffectiveF0Hz
+                    telemetrySeq.incrementAndGet()
+
+                    val res = track.write(pcmBuf, 0, written, AudioTrack.WRITE_BLOCKING)
+                    if (res < 0) break
                 }
             }
         } finally {
+            telemetryJob.cancel()
             stopPlayback()
             onComplete()
         }

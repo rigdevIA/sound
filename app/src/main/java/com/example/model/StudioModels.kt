@@ -25,6 +25,14 @@ enum class ReverbSpace(val label: String) {
     CATEDRAL("Catedral")
 }
 
+enum class VocalSynthMode(val label: String) {
+    OFF("Apagado"),
+    SUB_OCTAVE("Sub-Octava"),
+    CHOIR_HARMONY("Coro 3ª+5ª"),
+    FORMANT_LEAD("Synth Formante"),
+    CRYSTAL_VOCODER("Vocoder Cristal")
+}
+
 enum class CurveLane(val label: String) {
     PITCH("Pitch Fino (±100c)"),
     PS("Dinámica Ps"),
@@ -74,6 +82,13 @@ data class VoiceDspSettings(
     val fetOptoAmountPct: Float = 48f,
     val deEsserPct: Float = 42f,
     val tubeWarmth: Float = 0.16f,
+    val echoMix: Float = 0f,
+    val echoTimeMs: Float = 240f,
+    val echoFeedback: Float = 0.36f,
+    val synthMode: VocalSynthMode = VocalSynthMode.OFF,
+    val synthMix: Float = 0f,
+    val synthDetuneSt: Float = 0f,
+    val synthBrightness: Float = 0.58f,
     val reverbMix: Float = 0.14f,
     val reverbDecay: Float = 0.52f,
     val reverbSpace: ReverbSpace = ReverbSpace.ESTUDIO,

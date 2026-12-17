@@ -4,6 +4,7 @@ import com.example.model.BiomechDna
 import com.example.model.DspProcessResult
 import com.example.model.KeyDetectionResult
 import com.example.model.ReverbSpace
+import com.example.model.VocalSynthMode
 import com.example.model.VoiceDspSettings
 import kotlin.math.PI
 import kotlin.math.abs
@@ -56,6 +57,23 @@ object VoiceDspEngine {
     fun linearToDb(linear: Float): Float {
         val safe = max(abs(linear), 1e-6f)
         return (20.0 * log10(safe.toDouble())).toFloat().coerceIn(-96f, 12f)
+    }
+
+    /**
+     * Combina de manera exacta el desplazamiento manual en semitonos con la razón
+     * entre el F0 Objetivo deseado y el F0 Base real de la grabación.
+     */
+    fun computeEffectivePitchSemitones(
+        dspPitchSt: Float,
+        targetF0Hz: Float,
+        sourceBaseF0Hz: Float
+    ): Float {
+        val f0DeltaSt = if (sourceBaseF0Hz in 55f..550f && targetF0Hz in 55f..550f) {
+            (12.0 * ln((targetF0Hz / sourceBaseF0Hz).toDouble()) / ln(2.0)).toFloat()
+        } else {
+            0f
+        }
+        return (dspPitchSt + f0DeltaSt).coerceIn(-16f, 16f)
     }
 
     fun sanitizeInPlace(buffer: FloatArray): Int {
@@ -1181,56 +1199,84 @@ object VoiceDspEngine {
     fun applyBiomechResonatorsInPlace(
         samples: FloatArray,
         dna: BiomechDna,
-        sampleRate: Int = TARGET_SAMPLE_RATE
+        sampleRate: Int = TARGET_SAMPLE_RATE,
+        activeF0Hz: Float = dna.f0Hz
     ) {
         if (samples.isEmpty()) return
-        val chestGain = ((dna.chestPct - 62f) * 0.16f).coerceIn(-8f, 9f)
-        val maskGain = ((dna.maskPct - 52f) * 0.15f).coerceIn(-7f, 8f)
-        val squilloGain = ((dna.squilloPct - 54f) * 0.17f).coerceIn(-7f, 9f)
-        val headGain = ((dna.headPct - 58f) * 0.14f).coerceIn(-7f, 8f)
-        val tractTiltDb = ((17.0f - dna.tractLengthCm) * 1.45f).coerceIn(-6f, 6f)
-        val rdAirDb = ((dna.rd - 0.92f) * 3.2f).coerceIn(-4.5f, 5.5f)
+        val chestGain = ((dna.chestPct - 62f) * 0.22f).coerceIn(-10f, 11f)
+        val maskGain = ((dna.maskPct - 52f) * 0.18f).coerceIn(-8f, 9f)
+        val squilloGain = ((dna.squilloPct - 54f) * 0.20f).coerceIn(-8f, 10f)
+        val headGain = ((dna.headPct - 58f) * 0.20f + (dna.rd - 0.92f) * 2.1f).coerceIn(-9f, 11f)
+        val tractTiltDb = ((17.0f - dna.tractLengthCm) * 1.85f).coerceIn(-7.5f, 7.5f)
         val supportScale = (0.72f + (dna.supportPs / 100f) * 0.42f).coerceIn(0.65f, 1.25f)
+        val chestSubAmount = ((dna.chestPct - 58f) / 42f).coerceIn(0f, 1f) * 0.22f
+        val headAirAmount = (((dna.headPct - 58f) / 42f).coerceIn(0f, 1f) * 0.55f +
+            ((dna.rd - 1.0f) / 1.2f).coerceIn(0f, 1f) * 0.45f).coerceIn(0f, 1f) * 0.085f
 
-        val chestF = BiquadFilter().apply { setPeaking(185f, sampleRate, chestGain, 0.95f) }
+        val chestF = BiquadFilter().apply { setLowShelf(210f, sampleRate, chestGain, 0.85f) }
+        val chestSubLp = BiquadFilter().apply { setLowPass(230f, sampleRate, 0.707f) }
         val maskF = BiquadFilter().apply { setPeaking(1350f, sampleRate, maskGain, 1.35f) }
-        val squilloF = BiquadFilter().apply { setPeaking(3050f, sampleRate, squilloGain, 1.75f) }
-        val headF = BiquadFilter().apply { setHighShelf(4400f, sampleRate, headGain + rdAirDb * 0.45f, 0.85f) }
+        val squilloF = BiquadFilter().apply { setPeaking(3050f, sampleRate, squilloGain, 1.65f) }
+        val headF = BiquadFilter().apply { setHighShelf(3900f, sampleRate, headGain, 0.82f) }
+        val breathBp = BiquadFilter().apply { setBandPassResonator(3900f, 2400f, sampleRate) }
         val tractF = BiquadFilter().apply { setHighShelf(1150f, sampleRate, tractTiltDb, 0.72f) }
 
         val useChest = abs(chestGain) > 0.08f
         val useMask = abs(maskGain) > 0.08f
         val useSquillo = abs(squilloGain) > 0.08f
-        val useHead = abs(headGain + rdAirDb * 0.45f) > 0.08f
+        val useHead = abs(headGain) > 0.08f
         val useTract = abs(tractTiltDb) > 0.08f
 
-        if (!useChest && !useMask && !useSquillo && !useHead && !useTract && abs(supportScale - 1f) < 0.02f) return
+        if (!useChest && !useMask && !useSquillo && !useHead && !useTract &&
+            chestSubAmount < 0.005f && headAirAmount < 0.002f && abs(supportScale - 1f) < 0.02f
+        ) return
+
+        val subFreq = (activeF0Hz * 0.5).coerceIn(45.0, 220.0)
+        var subPhase = 0.0
+        var env = 0f
+        var rng = 0x41F2931
+        val att = exp(-1.0 / (0.004 * sampleRate)).toFloat()
+        val rel = exp(-1.0 / (0.038 * sampleRate)).toFloat()
 
         for (i in samples.indices) {
             var x = samples[i] * supportScale
+            val ax = abs(x)
+            env = if (ax > env) att * env + (1f - att) * ax else rel * env + (1f - rel) * ax
             if (useChest) x = chestF.process(x)
+            if (chestSubAmount > 0.005f && env > 0.008f) {
+                subPhase += 2.0 * PI * subFreq / sampleRate
+                if (subPhase >= 2.0 * PI) subPhase -= 2.0 * PI
+                x += chestSubLp.process(sin(subPhase).toFloat() * env * chestSubAmount)
+            }
             if (useMask) x = maskF.process(x)
             if (useSquillo) x = squilloF.process(x)
             if (useHead) x = headF.process(x)
+            if (headAirAmount > 0.002f && env > 0.006f) {
+                rng = rng * 1664525 + 1013904223
+                val wn = ((rng ushr 16) and 0x7FFF) / 16384f - 1f
+                x += breathBp.process(wn) * env * headAirAmount
+            }
             if (useTract) x = tractF.process(x)
             samples[i] = x
         }
     }
 
     /**
-     * Cadena Soberana de Ingeniería y Masterización 48 kHz (6 Etapas + Esculpido Biomecánico):
+     * Cadena Soberana de Ingeniería y Masterización 48 kHz (HD Offline, paridad bit-a-bit con Live):
      * 1. Preamp + Gate con Histéresis
-     * 2. HPF 80 Hz + De-Plosive (atenuación dinámica de sub-graves explosivos)
-     * 3. Pitch Shift WSOLA + Formant Shift Cepstral (+ Longitud de Tracto si dna != null)
-     * 4. EQ Paramétrico 4 Bandas + Resonadores Biomecánicos + Compresor Dual FET -> Óptico + De-Esser + Válvula
-     * 5. Reverb por Espacio Acústico (Cabina Seca, Estudio 48k, Placa EMT-140, Catedral)
-     * 6. Limitador True-Peak 4× OS (-1.0 dBTP) + Regla #37 + Medición LUFS BS.1770-4
+     * 2. HPF 80 Hz + De-Plosive
+     * 3. Pitch Shift WSOLA (F0 + Semitonos sincronizados) + Formant Shift Cepstral (+ Tracto)
+     * 4. Resonadores Biomecánicos (Pecho/Máscara/Squillo/Cabeza) + Sintetizador Vocal Armónico
+     * 5. EQ Paramétrico 4 Bandas + Compresor Dual FET/Óptico + De-Esser + Válvula tanh
+     * 6. Eco Analógico con feedback cálido + Reverb Espacial
+     * 7. Limitador True-Peak 4× OS (-1.0 dBTP) + Regla #37 + Medición LUFS BS.1770-4
      */
     fun processChain(
         rawSamples: FloatArray,
         settings: VoiceDspSettings,
         sampleRate: Int = TARGET_SAMPLE_RATE,
-        dna: BiomechDna? = null
+        dna: BiomechDna? = null,
+        sourceBaseF0Hz: Float = 0f
     ): DspProcessResult {
         val startNs = System.nanoTime()
         if (rawSamples.isEmpty()) {
@@ -1287,15 +1333,30 @@ object VoiceDspEngine {
             working[i] = s
         }
 
-        // 3. Pitch Shift WSOLA + Formant Shift Cepstral (incluye desplazamiento de tracto si dna != null)
+        // 3. Pitch Shift WSOLA (F0 Objetivo + Semitonos sincronizados) + Formant Shift Cepstral
+        val effectivePitchSt = if (dna != null && sourceBaseF0Hz > 50f) {
+            computeEffectivePitchSemitones(settings.pitchShiftSemitones, dna.f0Hz, sourceBaseF0Hz)
+        } else {
+            settings.pitchShiftSemitones
+        }
+        val activeF0Hz = if (sourceBaseF0Hz > 50f) {
+            (sourceBaseF0Hz * 2.0.pow(effectivePitchSt / 12.0)).toFloat().coerceIn(55f, 980f)
+        } else {
+            ((dna?.f0Hz ?: 148f) * 2.0.pow(settings.pitchShiftSemitones / 12.0)).toFloat().coerceIn(55f, 980f)
+        }
         val tractFormantSt = if (dna != null) ((17.0f - dna.tractLengthCm) * 0.65f).coerceIn(-3.5f, 3.5f) else 0f
         val totalFormantSt = (settings.formantShiftSemitones + tractFormantSt).coerceIn(-12f, 12f)
-        var stage = pitchShift(working, settings.pitchShiftSemitones, sampleRate)
+        var stage = pitchShift(working, effectivePitchSt, sampleRate)
         stage = formantShiftCepstral(stage, totalFormantSt, sampleRate)
 
         // 3.5 Resonadores biomecánicos reales (Pecho, Máscara, Squillo, Cabeza, Glotis Rd)
         if (dna != null) {
-            applyBiomechResonatorsInPlace(stage, dna, sampleRate)
+            applyBiomechResonatorsInPlace(stage, dna, sampleRate, activeF0Hz)
+        }
+
+        // 3.8 Sintetizador Vocal Armónico paralelo (Sub-Octava / Coro / Synth Formante / Vocoder)
+        if (settings.synthMode != VocalSynthMode.OFF && settings.synthMix > 0.01f) {
+            applyVocalSynthInPlace(stage, settings, activeF0Hz, sampleRate)
         }
 
         // 4. 4-Band EQ + Compresor Dual FET (1176) -> Óptico (LA-2A) + Split-Band De-Esser + Válvula
@@ -1372,12 +1433,17 @@ object VoiceDspEngine {
             stage[i] = dcBlock.process(x)
         }
 
-        // 5. Reverb por Espacio Acústico
+        // 5. Eco Analógico con realimentación cálida
+        if (settings.echoMix > 0.01f) {
+            applyAnalogEchoInPlace(stage, settings.echoMix, settings.echoTimeMs, settings.echoFeedback, sampleRate)
+        }
+
+        // 6. Reverb por Espacio Acústico
         if (settings.reverbMix > 0.01f && settings.reverbSpace != ReverbSpace.SECO) {
             stage = applySpaceReverb(stage, settings.reverbMix, settings.reverbDecay, settings.reverbSpace, sampleRate)
         }
 
-        // 6. Limitador True-Peak 4× OS (-1.0 dBTP por defecto) + Regla #37
+        // 7. Limitador True-Peak 4× OS (-1.0 dBTP por defecto) + Regla #37
         val ceilingLin = dbToLinear(settings.truePeakCeilingDb.coerceIn(-4.0f, -0.1f))
         var limGain = 1f
         val limRel = exp(-1.0 / (0.045 * sampleRate)).toFloat()
@@ -1398,6 +1464,98 @@ object VoiceDspEngine {
         val (lufs, truePeakDbtp, dynRange) = measureBroadcastLoudness(stage, sampleRate)
         val elapsed = (System.nanoTime() - startNs) / 1_000_000L
         return DspProcessResult(stage, peakDb, rmsDb, maxGrDb, lufs, truePeakDbtp, dynRange, sanitized, elapsed)
+    }
+
+    private fun applyVocalSynthInPlace(
+        samples: FloatArray,
+        settings: VoiceDspSettings,
+        activeF0Hz: Float,
+        sampleRate: Int
+    ) {
+        val mix = settings.synthMix.coerceIn(0f, 0.88f)
+        if (mix <= 0.01f || settings.synthMode == VocalSynthMode.OFF) return
+        val detuneRatio = 2.0.pow(settings.synthDetuneSt.toDouble() / 12.0)
+        val synthF0 = (activeF0Hz * detuneRatio).coerceIn(52.0, 1100.0)
+        val cutoff = (480f + settings.synthBrightness.coerceIn(0.1f, 1f) * 5400f).coerceIn(400f, 6800f)
+        val synthLp = BiquadFilter().apply { setLowPass(cutoff, sampleRate, 0.85f) }
+        val f1 = BiquadFilter().apply { setBandPassResonator(720f, 260f, sampleRate) }
+        val f2 = BiquadFilter().apply { setBandPassResonator(1650f, 380f, sampleRate) }
+        val vocBp = BiquadFilter().apply { setBandPassResonator(2100f, 1600f, sampleRate) }
+
+        val att = exp(-1.0 / (0.004 * sampleRate)).toFloat()
+        val rel = exp(-1.0 / (0.038 * sampleRate)).toFloat()
+        var env = 0f
+        var hiEnv = 0f
+        var p1 = 0.0
+        var p2 = 0.0
+        var p3 = 0.0
+
+        for (i in samples.indices) {
+            val x = samples[i]
+            val ax = abs(x)
+            env = if (ax > env) att * env + (1f - att) * ax else rel * env + (1f - rel) * ax
+            val s = when (settings.synthMode) {
+                VocalSynthMode.SUB_OCTAVE -> {
+                    val f = (synthF0 * 0.5).coerceIn(40.0, 420.0)
+                    p1 += 2.0 * PI * f / sampleRate
+                    if (p1 >= 2.0 * PI) p1 -= 2.0 * PI
+                    synthLp.process(0.72f * sin(p1).toFloat() + 0.28f * sin(p1 * 2.0).toFloat()) * env * 1.45f
+                }
+                VocalSynthMode.CHOIR_HARMONY -> {
+                    p1 += 2.0 * PI * synthF0 / sampleRate
+                    p2 += 2.0 * PI * (synthF0 * 1.25992) / sampleRate
+                    p3 += 2.0 * PI * (synthF0 * 1.49831) / sampleRate
+                    if (p1 >= 2.0 * PI) p1 -= 2.0 * PI
+                    if (p2 >= 2.0 * PI) p2 -= 2.0 * PI
+                    if (p3 >= 2.0 * PI) p3 -= 2.0 * PI
+                    val v1 = sin(p1).toFloat() + 0.35f * sin(p1 * 2.0).toFloat()
+                    val v2 = sin(p2).toFloat() + 0.30f * sin(p2 * 2.0).toFloat()
+                    val v3 = sin(p3).toFloat() + 0.25f * sin(p3 * 2.0).toFloat()
+                    val ch = synthLp.process(v1 * 0.38f + v2 * 0.34f + v3 * 0.28f)
+                    (f1.process(ch) * 0.65f + ch * 0.45f) * env * 1.65f
+                }
+                VocalSynthMode.FORMANT_LEAD -> {
+                    p1 += synthF0 / sampleRate; if (p1 >= 1.0) p1 -= 1.0
+                    p2 += (synthF0 * 1.004) / sampleRate; if (p2 >= 1.0) p2 -= 1.0
+                    val osc = synthLp.process(((2.0 * p1 - 1.0) + (2.0 * p2 - 1.0)).toFloat() * 0.42f)
+                    (f1.process(osc) * 0.72f + f2.process(osc) * 0.58f) * env * 1.85f
+                }
+                VocalSynthMode.CRYSTAL_VOCODER -> {
+                    val hv = abs(vocBp.process(x))
+                    hiEnv = hiEnv * 0.94f + hv * 0.06f
+                    p1 += 2.0 * PI * synthF0 / sampleRate; if (p1 >= 2.0 * PI) p1 -= 2.0 * PI
+                    p2 += 2.0 * PI * (synthF0 * 2.0) / sampleRate; if (p2 >= 2.0 * PI) p2 -= 2.0 * PI
+                    p3 += 2.0 * PI * (synthF0 * 3.0) / sampleRate; if (p3 >= 2.0 * PI) p3 -= 2.0 * PI
+                    val car = sin(p1).toFloat() * 0.52f + sin(p2).toFloat() * 0.32f + sin(p3).toFloat() * 0.22f
+                    synthLp.process(car) * (env * 0.75f + hiEnv * 1.4f).coerceIn(0f, 1.5f) * 1.75f
+                }
+                VocalSynthMode.OFF -> 0f
+            }
+            samples[i] = x * (1f - mix * 0.42f) + s * mix
+        }
+    }
+
+    private fun applyAnalogEchoInPlace(
+        samples: FloatArray,
+        mix: Float,
+        timeMs: Float,
+        feedback: Float,
+        sampleRate: Int
+    ) {
+        val safeMix = mix.coerceIn(0f, 0.78f)
+        val safeFb = feedback.coerceIn(0f, 0.80f)
+        val delaySamples = (timeMs.coerceIn(55f, 750f) * 0.001f * sampleRate).roundToInt().coerceAtLeast(64)
+        val buf = FloatArray(delaySamples)
+        var idx = 0
+        var lpState = 0f
+        for (i in samples.indices) {
+            val x = samples[i]
+            val delayed = buf[idx]
+            lpState = delayed * 0.48f + lpState * 0.52f
+            buf[idx] = (x + lpState * safeFb).coerceIn(-2f, 2f)
+            idx = (idx + 1) % delaySamples
+            samples[i] = x * (1f - safeMix * 0.28f) + lpState * safeMix
+        }
     }
 
 

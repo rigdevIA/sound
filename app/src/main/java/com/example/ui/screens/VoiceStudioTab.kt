@@ -40,11 +40,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.audio.VoiceDspEngine
 import com.example.model.BiomechDna
 import com.example.model.LiveRackConfig
 import com.example.model.ReverbSpace
 import com.example.model.SpeechEngineMode
+import com.example.model.VocalSynthMode
 import com.example.model.VoiceDspSettings
+import kotlin.math.pow
 import com.example.ui.components.AnalogVuMeter
 import com.example.ui.components.CarbonOutlinedButton
 import com.example.ui.components.CeramicEnamelPill
@@ -102,6 +105,7 @@ fun VoiceStudioTab(
     onUpdateDsp: ((VoiceDspSettings) -> VoiceDspSettings) -> Unit,
     onApplyDspPreset: (String, VoiceDspSettings) -> Unit,
     onUpdateBiomech: ((BiomechDna) -> BiomechDna) -> Unit,
+    onCommitHdRender: () -> Unit,
     onImportDocument: () -> Unit,
     onSpeechTextChange: (String) -> Unit,
     onInsertExpressiveTag: (String) -> Unit,
@@ -136,11 +140,14 @@ fun VoiceStudioTab(
         // HERO: CÁPSULA PBR ZAFIRO + ORO 24K + CAPTURA & AUDICIÓN EN VIVO (<12 ms)
         // =====================================================================
         OrnateGoldModuleCard(
-            title = "Estudio de Voz Soberana · Tiempo Real",
+            title = "Estudio de Voz Soberana · Motor Híbrido",
             subtitle = state.audioSourceName,
             badgeText = when {
                 state.isRecording -> "GRABANDO"
-                state.isLiveAuditionPlaying -> "EN VIVO <12ms"
+                state.isLiveAuditionPlaying && state.isHdRendering -> "VIVO · HD..."
+                state.isLiveAuditionPlaying -> "EN VIVO · PSOLA"
+                state.isHdRendering -> "RENDER HD..."
+                state.hasAudio && state.isHdSynced -> "HD LISTO 48k"
                 state.hasAudio -> "LISTA 48kHz"
                 else -> "ESPERA"
             },
@@ -173,8 +180,13 @@ fun VoiceStudioTab(
                 )
                 TelemetryChip(
                     label = "MOTOR",
-                    value = if (state.isLiveAuditionPlaying) "LIVE DSP" else if (state.trainedProfile != null) "ENTRENADO" else "48 kHz",
-                    accent = if (state.isLiveAuditionPlaying || state.trainedProfile != null) LedEmerald else GoldChampagne,
+                    value = when {
+                        state.isLiveAuditionPlaying -> "PSOLA VIVO"
+                        state.isHdRendering -> "HD..."
+                        state.isHdSynced && state.hasAudio -> "HD LISTO"
+                        else -> "48 kHz"
+                    },
+                    accent = if (state.isLiveAuditionPlaying || (state.isHdSynced && state.hasAudio)) LedEmerald else GoldChampagne,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -259,7 +271,10 @@ fun VoiceStudioTab(
                 PbrToggleChip(
                     label = if (dsp.bypass) "BYPASS: ACTIVO" else "DSP: ACTIVO",
                     selected = !dsp.bypass,
-                    onClick = { onUpdateDsp { it.copy(bypass = !it.bypass) } },
+                    onClick = {
+                        onUpdateDsp { it.copy(bypass = !it.bypass) }
+                        onCommitHdRender()
+                    },
                     testTagName = "toggle_dsp_bypass_chip"
                 )
                 PbrToggleChip(
@@ -517,33 +532,88 @@ fun VoiceStudioTab(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val effectivePitchSt = VoiceDspEngine.computeEffectivePitchSemitones(
+                dspPitchSt = dsp.pitchShiftSemitones,
+                targetF0Hz = dna.f0Hz,
+                sourceBaseF0Hz = state.sourceBaseF0Hz
+            )
+            val effectiveTargetF0 = (state.sourceBaseF0Hz * 2.0.pow(effectivePitchSt / 12.0)).toFloat().coerceIn(55f, 980f)
+            val (effectiveNote, _) = VoiceDspEngine.f0ToNoteAndCents(effectiveTargetF0)
+
+            // Indicador sincronizado de tono vivo (F0 Base -> F0 Resultante + Nota)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(PbrObsidianDeep)
+                    .border(0.9.dp, CyanTelemetry.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "TONO EN VIVO: ${state.sourceBaseF0Hz.toInt()} Hz → ${effectiveTargetF0.toInt()} Hz ($effectiveNote)",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = CyanTelemetry
+                )
+                Text(
+                    text = String.format("%+.1f st", effectivePitchSt),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = PbrGoldSpecular
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             PbrHydraulicSlider(
-                label = "Tono Base F0 Objetivo",
+                label = "Tono Base F0 Objetivo (Grave ↔ Agudo)",
                 value = dna.f0Hz,
                 valueRange = 75f..420f,
-                defaultValue = 148f,
+                defaultValue = state.sourceBaseF0Hz.coerceIn(75f, 420f),
                 valueFormatter = { "${it.toInt()} Hz" },
                 onValueChange = { v -> onUpdateBiomech { it.copy(f0Hz = v) } },
-                hint = "Frecuencia fundamental glotal del perfil entrenado",
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Cambia el tono real al instante en vivo + render HD al soltar",
+                accentColor = CyanTelemetry,
                 testTagName = "slider_dna_f0"
             )
             PbrHydraulicSlider(
-                label = "Resonador de Pecho (185 Hz)",
+                label = "Voz de Pecho (185 Hz + Sub-Peso Torácico)",
                 value = dna.chestPct,
                 valueRange = 0f..100f,
                 defaultValue = 62f,
                 valueFormatter = { "${it.toInt()}%" },
                 onValueChange = { v -> onUpdateBiomech { it.copy(chestPct = v) } },
-                hint = "Cuerpo grave y calidez torácica en tiempo real",
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Cuerpo grave, peso laríngeo y calidez torácica en tiempo real",
                 testTagName = "slider_dna_chest"
             )
             PbrHydraulicSlider(
-                label = "Resonador de Máscara (1.35 kHz)",
+                label = "Voz de Cabeza & Aire M2 (4.2 kHz)",
+                value = dna.headPct,
+                valueRange = 0f..100f,
+                defaultValue = 58f,
+                valueFormatter = { "${it.toInt()}%" },
+                onValueChange = { v -> onUpdateBiomech { it.copy(headPct = v) } },
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Resonancia craneal, dulzura en agudos y brillo aéreo M2",
+                accentColor = CyanTelemetry,
+                testTagName = "slider_dna_head"
+            )
+            PbrHydraulicSlider(
+                label = "Resonancia de Máscara (1.35 kHz)",
                 value = dna.maskPct,
                 valueRange = 0f..100f,
                 defaultValue = 52f,
                 valueFormatter = { "${it.toInt()}%" },
                 onValueChange = { v -> onUpdateBiomech { it.copy(maskPct = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 hint = "Proyección frontal e inteligibilidad de consonantes",
                 accentColor = CyanTelemetry,
                 testTagName = "slider_dna_mask"
@@ -555,28 +625,19 @@ fun VoiceStudioTab(
                 defaultValue = 54f,
                 valueFormatter = { "${it.toInt()}%" },
                 onValueChange = { v -> onUpdateBiomech { it.copy(squilloPct = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 hint = "Brillo operístico que atraviesa cualquier mezcla",
                 testTagName = "slider_dna_squillo"
             )
             PbrHydraulicSlider(
-                label = "Resonador de Cabeza & Aire (4.4 kHz)",
-                value = dna.headPct,
-                valueRange = 0f..100f,
-                defaultValue = 58f,
-                valueFormatter = { "${it.toInt()}%" },
-                onValueChange = { v -> onUpdateBiomech { it.copy(headPct = v) } },
-                hint = "Armónicos superiores cristalinos y dulzura en agudos",
-                accentColor = CyanTelemetry,
-                testTagName = "slider_dna_head"
-            )
-            PbrHydraulicSlider(
-                label = "Longitud de Tracto Vocal",
+                label = "Resonancia / Longitud de Tracto Vocal",
                 value = dna.tractLengthCm,
                 valueRange = 13.5f..19.5f,
                 defaultValue = 17.0f,
                 valueFormatter = { "${String.format("%.1f", it)} cm" },
                 onValueChange = { v -> onUpdateBiomech { it.copy(tractLengthCm = v) } },
-                hint = "Corto = timbre juvenil/brillante · Largo = timbre profundo/grave",
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Corto = resonancia juvenil/brillante · Largo = resonancia profunda/grave",
                 testTagName = "slider_dna_tract"
             )
             PbrHydraulicSlider(
@@ -586,6 +647,7 @@ fun VoiceStudioTab(
                 defaultValue = 0.92f,
                 valueFormatter = { String.format("%.2f", it) },
                 onValueChange = { v -> onUpdateBiomech { it.copy(rd = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 hint = "0.60 firme/potente · 1.00 natural · 1.80 susurrado/íntimo",
                 accentColor = LedEmerald,
                 testTagName = "slider_dna_rd"
@@ -597,29 +659,36 @@ fun VoiceStudioTab(
                 defaultValue = 74f,
                 valueFormatter = { "${it.toInt()}%" },
                 onValueChange = { v -> onUpdateBiomech { it.copy(supportPs = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 hint = "Presión subglotal y firmeza del ataque vocal",
                 testTagName = "slider_dna_ps"
             )
             PbrHydraulicSlider(
-                label = "Vibrato Natural",
+                label = "Vibrato Natural en Vivo",
                 value = dna.vibratoPct,
                 valueRange = 0f..100f,
                 defaultValue = 42f,
                 valueFormatter = { "${it.toInt()}%" },
                 onValueChange = { v -> onUpdateBiomech { it.copy(vibratoPct = v) } },
-                hint = "Amplitud de vibrato fisiológico al cantar",
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Modulación fisiológica de 5.4 Hz activa en vivo",
                 accentColor = CyanTelemetry,
                 testTagName = "slider_dna_vibrato"
             )
         }
 
         // =====================================================================
-        // PANEL 3: ECUALIZADOR 3D, TONO/FORMANTES & MASTERING EN TIEMPO REAL
+        // PANEL 3: TONO, RESONANCIA, ECO, SINTETIZADOR, EQ 3D & MASTERING EN VIVO
         // =====================================================================
         OrnateGoldModuleCard(
-            title = "Ecualizador 3D & Mastering en Tiempo Real",
-            subtitle = "Todas las curvas y barras procesan tu voz al instante",
-            badgeText = if (dsp.bypass) "BYPASS" else "${state.lastDspMs} ms",
+            title = "Consola Vocal 3D · Eco, Synth & Mastering",
+            subtitle = "Motor Híbrido: respuesta inmediata al deslizar + Render HD al soltar",
+            badgeText = when {
+                dsp.bypass -> "BYPASS"
+                state.isHdRendering -> "RENDER HD..."
+                state.isLiveAuditionPlaying -> "VIVO <12ms"
+                else -> "HD ${state.lastDspMs} ms"
+            },
             badgeActive = !dsp.bypass && state.hasAudio,
             stepNumber = "03",
             icon = Icons.Default.Equalizer,
@@ -646,7 +715,7 @@ fun VoiceStudioTab(
                     onClick = {
                         onApplyDspPreset(
                             "Radio Oro Broadcast",
-                            dsp.copy(eqLowDb = 2.5f, eqLowMidDb = -1.5f, eqHighMidDb = 3.2f, eqHighDb = 2.0f, fetOptoAmountPct = 65f, tubeWarmth = 0.28f, reverbMix = 0.08f, compMakeupDb = 3.5f)
+                            dsp.copy(eqLowDb = 2.5f, eqLowMidDb = -1.5f, eqHighMidDb = 3.2f, eqHighDb = 2.0f, fetOptoAmountPct = 65f, tubeWarmth = 0.28f, echoMix = 0f, synthMode = VocalSynthMode.OFF, synthMix = 0f, reverbMix = 0.08f, compMakeupDb = 3.5f)
                         )
                     },
                     testTagName = "preset_radio"
@@ -657,7 +726,7 @@ fun VoiceStudioTab(
                     onClick = {
                         onApplyDspPreset(
                             "Canto Ópera Catedral",
-                            dsp.copy(eqLowDb = 1.5f, eqHighMidDb = 4.0f, eqHighDb = 3.0f, tubeWarmth = 0.22f, reverbSpace = ReverbSpace.CATEDRAL, reverbMix = 0.34f, reverbDecay = 0.78f)
+                            dsp.copy(eqLowDb = 1.5f, eqHighMidDb = 4.0f, eqHighDb = 3.0f, tubeWarmth = 0.22f, echoMix = 0.16f, echoTimeMs = 310f, reverbSpace = ReverbSpace.CATEDRAL, reverbMix = 0.34f, reverbDecay = 0.78f)
                         )
                     },
                     testTagName = "preset_opera"
@@ -668,7 +737,7 @@ fun VoiceStudioTab(
                     onClick = {
                         onApplyDspPreset(
                             "Barítono Profundo",
-                            dsp.copy(pitchShiftSemitones = -2.0f, formantShiftSemitones = -2.2f, eqLowDb = 4.0f, eqHighMidDb = 1.8f, tubeWarmth = 0.35f)
+                            dsp.copy(pitchShiftSemitones = -3.0f, formantShiftSemitones = -2.5f, eqLowDb = 4.0f, eqHighMidDb = 1.8f, tubeWarmth = 0.35f)
                         )
                     },
                     testTagName = "preset_baritone"
@@ -679,16 +748,198 @@ fun VoiceStudioTab(
                     onClick = {
                         onApplyDspPreset(
                             "Soprano Cristal",
-                            dsp.copy(pitchShiftSemitones = 2.5f, formantShiftSemitones = 2.0f, eqLowDb = -2.0f, eqHighMidDb = 3.5f, eqHighDb = 4.2f, reverbSpace = ReverbSpace.PLACA, reverbMix = 0.24f)
+                            dsp.copy(pitchShiftSemitones = 3.5f, formantShiftSemitones = 2.5f, eqLowDb = -2.0f, eqHighMidDb = 3.5f, eqHighDb = 4.2f, reverbSpace = ReverbSpace.PLACA, reverbMix = 0.24f)
                         )
                     },
                     testTagName = "preset_soprano"
+                )
+                PbrToggleChip(
+                    label = "CORO SYNTH",
+                    selected = false,
+                    onClick = {
+                        onApplyDspPreset(
+                            "Coro Sintetizador Vocal",
+                            dsp.copy(synthMode = VocalSynthMode.CHOIR_HARMONY, synthMix = 0.48f, synthBrightness = 0.72f, echoMix = 0.22f, echoTimeMs = 260f, reverbSpace = ReverbSpace.PLACA, reverbMix = 0.26f)
+                        )
+                    },
+                    testTagName = "preset_choir_synth"
+                )
+                PbrToggleChip(
+                    label = "ECO ESTADIO",
+                    selected = false,
+                    onClick = {
+                        onApplyDspPreset(
+                            "Eco Estadio & Sub-Octava",
+                            dsp.copy(echoMix = 0.40f, echoTimeMs = 340f, echoFeedback = 0.52f, synthMode = VocalSynthMode.SUB_OCTAVE, synthMix = 0.32f, reverbSpace = ReverbSpace.CATEDRAL, reverbMix = 0.28f)
+                        )
+                    },
+                    testTagName = "preset_stadium_echo"
                 )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3A. Canvas 3D Interactivo del Ecualizador con ondas reactivas al sonido
+            // 3A. Gráfica en Tiempo Real de Tono (Pitch) y Formantes + Barras PBR de Control Directo
+            PitchFormantShiftGraphCanvas(dsp = dsp, telemetry = state.telemetry)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            PbrHydraulicSlider(
+                label = "Cambio de Tono en Vivo (Más Grave ↔ Más Agudo)",
+                value = dsp.pitchShiftSemitones,
+                valueRange = -12f..12f,
+                defaultValue = 0f,
+                valueFormatter = { String.format("%+.1f st", it) },
+                onValueChange = { v -> onUpdateDsp { it.copy(pitchShiftSemitones = v) } },
+                onValueChangeFinished = onCommitHdRender,
+                hint = "PSOLA sincrónico en vivo: sube o baja el tono sin acelerar ni trabar",
+                accentColor = CyanTelemetry,
+                testTagName = "slider_pitch_shift"
+            )
+            PbrHydraulicSlider(
+                label = "Resonancia y Formantes Vocales (Timbre)",
+                value = dsp.formantShiftSemitones,
+                valueRange = -12f..12f,
+                defaultValue = 0f,
+                valueFormatter = { String.format("%+.1f st", it) },
+                onValueChange = { v -> onUpdateDsp { it.copy(formantShiftSemitones = v) } },
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Esculpe la resonancia del tracto vocal (grave cinematográfico ↔ ligero brillante)",
+                testTagName = "slider_formant_shift"
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3B. NUEVO: SINTETIZADOR VOCAL ARMÓNICO EN TIEMPO REAL
+            Text(
+                text = "SINTETIZADOR VOCAL ARMÓNICO EN VIVO",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                ),
+                color = CyanTelemetry
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                VocalSynthMode.entries.forEach { mode ->
+                    PbrToggleChip(
+                        label = mode.label.uppercase(),
+                        selected = dsp.synthMode == mode,
+                        onClick = {
+                            onUpdateDsp { cur ->
+                                val nextMix = when {
+                                    mode == VocalSynthMode.OFF -> 0f
+                                    cur.synthMix < 0.05f -> 0.42f
+                                    else -> cur.synthMix
+                                }
+                                cur.copy(synthMode = mode, synthMix = nextMix)
+                            }
+                            onCommitHdRender()
+                        },
+                        testTagName = "synth_mode_${mode.name.lowercase()}"
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            PbrHydraulicSlider(
+                label = "Mezcla del Sintetizador Vocal",
+                value = dsp.synthMix,
+                valueRange = 0f..0.85f,
+                defaultValue = 0f,
+                valueFormatter = { "${(it * 100).toInt()}%" },
+                onValueChange = { v ->
+                    onUpdateDsp { cur ->
+                        val nextMode = if (v > 0.02f && cur.synthMode == VocalSynthMode.OFF) {
+                            VocalSynthMode.CHOIR_HARMONY
+                        } else cur.synthMode
+                        cur.copy(synthMode = nextMode, synthMix = v)
+                    }
+                },
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Sigue automáticamente el tono y envolvente de cada sílaba en vivo",
+                accentColor = CyanTelemetry,
+                testTagName = "slider_synth_mix"
+            )
+            PbrHydraulicSlider(
+                label = "Afinación del Sintetizador (Detune / Octava)",
+                value = dsp.synthDetuneSt,
+                valueRange = -12f..12f,
+                defaultValue = 0f,
+                valueFormatter = { String.format("%+.0f st", it) },
+                onValueChange = { v -> onUpdateDsp { it.copy(synthDetuneSt = v) } },
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Desplaza la armonía del sintetizador respecto a tu voz (-12 a +12 st)",
+                testTagName = "slider_synth_detune"
+            )
+            PbrHydraulicSlider(
+                label = "Brillo / Filtro del Sintetizador",
+                value = dsp.synthBrightness,
+                valueRange = 0.10f..1.0f,
+                defaultValue = 0.58f,
+                valueFormatter = { "${(it * 100).toInt()}%" },
+                onValueChange = { v -> onUpdateDsp { it.copy(synthBrightness = v) } },
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Oscuro analógico ↔ cristalino armónico",
+                accentColor = LedEmerald,
+                testTagName = "slider_synth_brightness"
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3C. NUEVO: ECO ANALÓGICO EN TIEMPO REAL
+            Text(
+                text = "ECO ANALÓGICO (DELAY EN VIVO)",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                ),
+                color = PbrGoldSpecular
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            PbrHydraulicSlider(
+                label = "Mezcla de Eco (Nivel de Repetición)",
+                value = dsp.echoMix,
+                valueRange = 0f..0.75f,
+                defaultValue = 0f,
+                valueFormatter = { "${(it * 100).toInt()}%" },
+                onValueChange = { v -> onUpdateDsp { it.copy(echoMix = v) } },
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Eco cálido de estudio con amortiguación de cinta en vivo",
+                accentColor = CyanTelemetry,
+                testTagName = "slider_echo_mix"
+            )
+            PbrHydraulicSlider(
+                label = "Tiempo de Eco (Delay ms)",
+                value = dsp.echoTimeMs,
+                valueRange = 60f..650f,
+                defaultValue = 240f,
+                valueFormatter = { "${it.toInt()} ms" },
+                onValueChange = { v -> onUpdateDsp { it.copy(echoTimeMs = v) } },
+                onValueChangeFinished = onCommitHdRender,
+                hint = "80 ms slapback vocal · 240 ms estudio · 450+ ms estadio",
+                testTagName = "slider_echo_time"
+            )
+            PbrHydraulicSlider(
+                label = "Repeticiones de Eco (Feedback)",
+                value = dsp.echoFeedback,
+                valueRange = 0f..0.78f,
+                defaultValue = 0.36f,
+                valueFormatter = { "${(it * 100).toInt()}%" },
+                onValueChange = { v -> onUpdateDsp { it.copy(echoFeedback = v) } },
+                onValueChangeFinished = onCommitHdRender,
+                hint = "Cantidad de ecos encadenados que se desvanecen suavemente",
+                testTagName = "slider_echo_feedback"
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3D. Canvas 3D Interactivo del Ecualizador con ondas reactivas al sonido
             Interactive3DEqualizerCanvas(
                 dsp = dsp,
                 telemetry = state.telemetry,
@@ -714,6 +965,7 @@ fun VoiceStudioTab(
                 defaultValue = 0f,
                 valueFormatter = { String.format("%+.1f dB", it) },
                 onValueChange = { v -> onUpdateDsp { it.copy(eqLowDb = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 testTagName = "slider_eq_low"
             )
             PbrHydraulicSlider(
@@ -723,6 +975,7 @@ fun VoiceStudioTab(
                 defaultValue = 0f,
                 valueFormatter = { String.format("%+.1f dB", it) },
                 onValueChange = { v -> onUpdateDsp { it.copy(eqLowMidDb = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 testTagName = "slider_eq_lowmid"
             )
             PbrHydraulicSlider(
@@ -732,6 +985,7 @@ fun VoiceStudioTab(
                 defaultValue = 0f,
                 valueFormatter = { String.format("%+.1f dB", it) },
                 onValueChange = { v -> onUpdateDsp { it.copy(eqHighMidDb = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 accentColor = CyanTelemetry,
                 testTagName = "slider_eq_highmid"
             )
@@ -742,36 +996,9 @@ fun VoiceStudioTab(
                 defaultValue = 0f,
                 valueFormatter = { String.format("%+.1f dB", it) },
                 onValueChange = { v -> onUpdateDsp { it.copy(eqHighDb = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 accentColor = CyanTelemetry,
                 testTagName = "slider_eq_high"
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 3B. Gráfica en Tiempo Real de Tono (Pitch) y Formantes + Barras PBR
-            PitchFormantShiftGraphCanvas(dsp = dsp, telemetry = state.telemetry)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            PbrHydraulicSlider(
-                label = "Cambio de Tono (Pitch en Vivo)",
-                value = dsp.pitchShiftSemitones,
-                valueRange = -12f..12f,
-                defaultValue = 0f,
-                valueFormatter = { String.format("%+.1f st", it) },
-                onValueChange = { v -> onUpdateDsp { it.copy(pitchShiftSemitones = v) } },
-                hint = "Sube o baja la afinación real sin acelerar la voz",
-                accentColor = CyanTelemetry,
-                testTagName = "slider_pitch_shift"
-            )
-            PbrHydraulicSlider(
-                label = "Esculpido de Formantes (Timbre)",
-                value = dsp.formantShiftSemitones,
-                valueRange = -12f..12f,
-                defaultValue = 0f,
-                valueFormatter = { String.format("%+.1f st", it) },
-                onValueChange = { v -> onUpdateDsp { it.copy(formantShiftSemitones = v) } },
-                hint = "Transforma el carácter vocal (grave cinematográfico ↔ ligero cristalino)",
-                testTagName = "slider_formant_shift"
             )
             PbrHydraulicSlider(
                 label = "Preamplificador de Entrada",
@@ -780,6 +1007,7 @@ fun VoiceStudioTab(
                 defaultValue = 0f,
                 valueFormatter = { String.format("%+.1f dB", it) },
                 onValueChange = { v -> onUpdateDsp { it.copy(preampGainDb = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 testTagName = "slider_preamp"
             )
             PbrHydraulicSlider(
@@ -789,12 +1017,13 @@ fun VoiceStudioTab(
                 defaultValue = -58f,
                 valueFormatter = { "${it.toInt()} dB" },
                 onValueChange = { v -> onUpdateDsp { it.copy(noiseGateDb = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 testTagName = "slider_noise_gate"
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 3C. Gráfica de Dinámica (Compresor FET + Opto + De-Esser + True-Peak)
+            // 3E. Gráfica de Dinámica (Compresor FET + Opto + De-Esser + True-Peak)
             DynamicsTransferGraphCanvas(dsp = dsp, telemetry = state.telemetry)
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -805,6 +1034,7 @@ fun VoiceStudioTab(
                 defaultValue = 55f,
                 valueFormatter = { "${it.toInt()}%" },
                 onValueChange = { v -> onUpdateDsp { it.copy(hpfDePlosivePct = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 hint = "Elimina golpes de aire en consonantes P/B y retumbe grave",
                 testTagName = "slider_hpf_deplosive"
             )
@@ -815,6 +1045,7 @@ fun VoiceStudioTab(
                 defaultValue = 48f,
                 valueFormatter = { "${it.toInt()}%" },
                 onValueChange = { v -> onUpdateDsp { it.copy(fetOptoAmountPct = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 accentColor = LedEmerald,
                 testTagName = "slider_fet_opto"
             )
@@ -825,6 +1056,7 @@ fun VoiceStudioTab(
                 defaultValue = 42f,
                 valueFormatter = { "${it.toInt()}%" },
                 onValueChange = { v -> onUpdateDsp { it.copy(deEsserPct = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 hint = "Suaviza sibilancias 'S' agresivas automáticamente",
                 testTagName = "slider_deesser"
             )
@@ -835,6 +1067,7 @@ fun VoiceStudioTab(
                 defaultValue = 2.0f,
                 valueFormatter = { String.format("%+.1f dB", it) },
                 onValueChange = { v -> onUpdateDsp { it.copy(compMakeupDb = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 testTagName = "slider_makeup"
             )
             PbrHydraulicSlider(
@@ -844,13 +1077,14 @@ fun VoiceStudioTab(
                 defaultValue = -1.0f,
                 valueFormatter = { String.format("%.1f dBTP", it) },
                 onValueChange = { v -> onUpdateDsp { it.copy(truePeakCeilingDb = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 accentColor = LedEmerald,
                 testTagName = "slider_true_peak"
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 3D. Gráficas de Saturación Valvular y Espacio Acústico (Reverb IR)
+            // 3F. Gráficas de Saturación Valvular y Espacio Acústico (Reverb IR)
             TubeAndReverbLiveGraphs(dsp = dsp, telemetry = state.telemetry)
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -864,7 +1098,10 @@ fun VoiceStudioTab(
                     PbrToggleChip(
                         label = space.label.uppercase(),
                         selected = dsp.reverbSpace == space,
-                        onClick = { onUpdateDsp { it.copy(reverbSpace = space) } },
+                        onClick = {
+                            onUpdateDsp { it.copy(reverbSpace = space) }
+                            onCommitHdRender()
+                        },
                         testTagName = "reverb_space_${space.name.lowercase()}"
                     )
                 }
@@ -878,6 +1115,7 @@ fun VoiceStudioTab(
                 defaultValue = 0.16f,
                 valueFormatter = { "${(it * 100).toInt()}%" },
                 onValueChange = { v -> onUpdateDsp { it.copy(tubeWarmth = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 testTagName = "slider_tube_warmth"
             )
             PbrHydraulicSlider(
@@ -887,6 +1125,7 @@ fun VoiceStudioTab(
                 defaultValue = 0.14f,
                 valueFormatter = { "${(it * 100).toInt()}%" },
                 onValueChange = { v -> onUpdateDsp { it.copy(reverbMix = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 accentColor = CyanTelemetry,
                 testTagName = "slider_reverb_mix"
             )
@@ -897,6 +1136,7 @@ fun VoiceStudioTab(
                 defaultValue = 0.52f,
                 valueFormatter = { "${(it * 100).toInt()}%" },
                 onValueChange = { v -> onUpdateDsp { it.copy(reverbDecay = v) } },
+                onValueChangeFinished = onCommitHdRender,
                 accentColor = CyanTelemetry,
                 testTagName = "slider_reverb_decay"
             )

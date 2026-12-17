@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.audio.AcousticWatermarkEngine
 import com.example.audio.AudioIoEngine
 import com.example.audio.HybridTtsVocoder
+import com.example.audio.LiveVoiceParams
 import com.example.audio.VoiceAgentSynthesizer
 import com.example.audio.VoiceDspEngine
 import com.example.ml.ModelBinaryEngine
@@ -63,6 +64,9 @@ data class StudioUiState(
     val isPlaying: Boolean = false,
     val isLiveAuditionPlaying: Boolean = false,
     val liveLoopAudition: Boolean = true,
+    val isHdRendering: Boolean = false,
+    val isHdSynced: Boolean = true,
+    val sourceBaseF0Hz: Float = 148f,
     val playbackSourceLabel: String = "",
     val playbackProgress: Float = 0f,
     val audioSourceName: String = "Sin grabación cargada",
@@ -146,6 +150,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     @Volatile private var agentLeft: FloatArray = FloatArray(0)
     @Volatile private var agentRight: FloatArray = FloatArray(0)
     @Volatile private var sampleRate: Int = VoiceDspEngine.TARGET_SAMPLE_RATE
+    @Volatile private var sourceBaseF0Hz: Float = 148f
+    @Volatile private var liveVoiceParams: LiveVoiceParams = LiveVoiceParams()
 
     private var recordJob: Job? = null
     private var playJob: Job? = null
@@ -253,113 +259,214 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateDspSettings(transform: (VoiceDspSettings) -> VoiceDspSettings) {
-        _uiState.update { it.copy(dspSettings = transform(it.dspSettings)) }
-        if (rawSamples.isNotEmpty()) {
-            dspJob?.cancel()
-            dspJob = viewModelScope.launch {
-                delay(85)
-                reprocessDspImmediate(invertBiomech = false)
-            }
+    private fun syncLiveSnapshot(state: StudioUiState = _uiState.value) {
+        liveVoiceParams = LiveVoiceParams(
+            dsp = state.dspSettings,
+            dna = state.biomechDna,
+            loopEnabled = state.liveLoopAudition
+        )
+    }
+
+    /**
+     * Actualización instantánea (<1 µs) al deslizar barras DSP:
+     * Solo muta el snapshot atómico lock-free y la UI ligera — CERO reprocesado offline durante el arrastre.
+     * Si [commitImmediately] es true (ej. botones/chips de modo), programa el render HD de estudio.
+     */
+    fun updateDspSettings(
+        commitImmediately: Boolean = false,
+        transform: (VoiceDspSettings) -> VoiceDspSettings
+    ) {
+        var nextState: StudioUiState? = null
+        _uiState.update { state ->
+            val updated = state.copy(
+                dspSettings = transform(state.dspSettings),
+                isHdSynced = false
+            )
+            nextState = updated
+            updated
+        }
+        nextState?.let { syncLiveSnapshot(it) }
+        dspJob?.cancel()
+        if (commitImmediately) {
+            commitHdRender()
         }
     }
 
-    fun updateBiomechDna(transform: (BiomechDna) -> BiomechDna) {
+    /**
+     * Actualización instantánea (<1 µs) al deslizar barras de Anatomía/Resonadores (F0, Pecho, Cabeza, Tracto, Rd):
+     * Nunca bloquea la reproducción en vivo; el render HD se ejecuta al soltar la barra mediante [commitHdRender].
+     */
+    fun updateBiomechDna(
+        commitImmediately: Boolean = false,
+        transform: (BiomechDna) -> BiomechDna
+    ) {
+        var nextState: StudioUiState? = null
         _uiState.update { state ->
             val updatedDna = transform(state.biomechDna)
-            state.copy(
+            val updated = state.copy(
                 biomechDna = updatedDna,
+                isHdSynced = false,
                 trainedProfile = state.trainedProfile?.copy(biomechDna = updatedDna),
                 telemetry = state.telemetry.copy(rdLive = updatedDna.rd)
             )
+            nextState = updated
+            updated
         }
-        if (rawSamples.isNotEmpty()) {
-            dspJob?.cancel()
-            dspJob = viewModelScope.launch {
-                delay(75)
-                reprocessDspImmediate(invertBiomech = false)
-            }
+        nextState?.let { syncLiveSnapshot(it) }
+        dspJob?.cancel()
+        if (commitImmediately) {
+            commitHdRender()
+        }
+    }
+
+    /**
+     * Capa 2 del Motor Híbrido (Render HD al soltar):
+     * Se dispara al levantar el dedo de cualquier barra o al aplicar un preset.
+     * Corre en segundo plano con prioridad baja para no interferir jamás con la reproducción en vivo.
+     */
+    fun commitHdRender() {
+        if (rawSamples.isEmpty()) return
+        dspJob?.cancel()
+        dspJob = viewModelScope.launch {
+            delay(220)
+            reprocessDspImmediate(invertBiomech = false)
         }
     }
 
     fun setLiveLoopAudition(enabled: Boolean) {
-        _uiState.update { it.copy(liveLoopAudition = enabled) }
+        var nextState: StudioUiState? = null
+        _uiState.update { state ->
+            val updated = state.copy(liveLoopAudition = enabled)
+            nextState = updated
+            updated
+        }
+        nextState?.let { syncLiveSnapshot(it) }
     }
 
     fun applyDspPreset(presetName: String, settings: VoiceDspSettings) {
-        _uiState.update {
-            it.copy(
+        var nextState: StudioUiState? = null
+        _uiState.update { state ->
+            val updated = state.copy(
                 dspSettings = settings,
+                isHdSynced = false,
                 statusMessage = "Preset de consola aplicado en vivo: $presetName"
             )
+            nextState = updated
+            updated
         }
-        if (rawSamples.isNotEmpty()) {
-            viewModelScope.launch { reprocessDspImmediate(invertBiomech = false) }
-        }
+        nextState?.let { syncLiveSnapshot(it) }
+        commitHdRender()
     }
 
     private suspend fun reprocessDspImmediate(invertBiomech: Boolean = false) = withContext(Dispatchers.Default) {
         if (rawSamples.isEmpty()) return@withContext
-        val settings = _uiState.value.dspSettings
-        val dnaForChain = if (invertBiomech) null else _uiState.value.biomechDna
-        val res = VoiceDspEngine.processChain(rawSamples, settings, sampleRate, dnaForChain)
-        editedSamples = res.samples
-
-        val midStart = (res.samples.size / 2 - 1024).coerceAtLeast(0)
-        val midEnd = (midStart + 2048).coerceAtMost(res.samples.size)
-        val midSlice = if (midEnd > midStart) res.samples.copyOfRange(midStart, midEnd) else res.samples
-        val f0 = VoiceDspEngine.detectPitchYin(midSlice, sampleRate)
-        val (noteLabel, cents) = VoiceDspEngine.f0ToNoteAndCents(f0)
-        val spec = VoiceDspEngine.computeSpectrumBands(midSlice, sampleRate, 32)
-        val spectrogram = VoiceDspEngine.computeSpectrogramColumns(res.samples, sampleRate, 44, 24)
-        val wave = VoiceDspEngine.buildWaveformPreview(res.samples, 96)
-        val keyDet = VoiceDspEngine.detectMusicalKey(res.samples, sampleRate)
-        val dna = if (invertBiomech) {
-            VoiceDspEngine.invertBiomechDnaFromAudio(res.samples, sampleRate)
-        } else {
-            _uiState.value.biomechDna
+        val previousPriority = Thread.currentThread().priority
+        if (_uiState.value.isLiveAuditionPlaying) {
+            try {
+                Thread.currentThread().priority = Thread.MIN_PRIORITY + 1
+            } catch (_: Throwable) { }
         }
-        val lpc = VoiceDspEngine.computeLpcLevinsonDurbin(midSlice, 16)
-        val formants = VoiceDspEngine.extractFormantsFromLpc(lpc, sampleRate)
-
-        val historySeed = if (spectrogram.isNotEmpty()) {
-            spectrogram.takeLast(14).map { col ->
-                List(32) { b ->
-                    val idx = ((b.toFloat() / 31f) * (col.size - 1)).toInt().coerceIn(0, col.lastIndex)
-                    col[idx]
-                }
-            }
-        } else {
-            List(10) { spec }
-        }
-
-        _uiState.update { state ->
-            state.copy(
-                lastDspMs = res.processingTimeMs,
-                biomechDna = dna,
-                telemetry = AudioTelemetry(
-                    rmsDb = res.rmsDb,
-                    peakDb = res.peakDb,
-                    gainReductionDb = res.maxGainReductionDb,
-                    lufsIntegrated = res.lufsIntegrated,
-                    truePeakDbtp = res.truePeakDbtp,
-                    dynamicRangeDb = res.dynamicRangeDb,
-                    detectedF0Hz = f0,
-                    pitchNoteLabel = noteLabel,
-                    pitchCents = cents,
-                    rdLive = dna.rd,
-                    formantsLiveHz = formants.toList(),
-                    spectrumBands = spec,
-                    spectrumHistory = historySeed,
-                    spectrogramCols = spectrogram,
-                    waveformPreview = wave,
-                    keyDetection = keyDet,
-                    durationSec = res.samples.size.toFloat() / sampleRate,
-                    sampleRate = sampleRate,
-                    sampleCount = res.samples.size,
-                    nanSanitizedCount = res.nanSanitizedCount
-                )
+        _uiState.update { it.copy(isHdRendering = true) }
+        try {
+            val settings = _uiState.value.dspSettings
+            val dnaForChain = if (invertBiomech) null else _uiState.value.biomechDna
+            val res = VoiceDspEngine.processChain(
+                rawSamples = rawSamples,
+                settings = settings,
+                sampleRate = sampleRate,
+                dna = dnaForChain,
+                sourceBaseF0Hz = if (invertBiomech) 0f else sourceBaseF0Hz
             )
+            editedSamples = res.samples
+
+            val midStart = (res.samples.size / 2 - 1024).coerceAtLeast(0)
+            val midEnd = (midStart + 2048).coerceAtMost(res.samples.size)
+            val midSlice = if (midEnd > midStart) res.samples.copyOfRange(midStart, midEnd) else res.samples
+            val f0 = VoiceDspEngine.detectPitchYin(midSlice, sampleRate)
+            val (noteLabel, cents) = VoiceDspEngine.f0ToNoteAndCents(f0)
+            val spec = VoiceDspEngine.computeSpectrumBands(midSlice, sampleRate, 32)
+            val spectrogram = VoiceDspEngine.computeSpectrogramColumns(res.samples, sampleRate, 44, 24)
+            val wave = VoiceDspEngine.buildWaveformPreview(res.samples, 96)
+            val keyDet = VoiceDspEngine.detectMusicalKey(res.samples, sampleRate)
+            val dna = if (invertBiomech) {
+                val inverted = VoiceDspEngine.invertBiomechDnaFromAudio(res.samples, sampleRate)
+                sourceBaseF0Hz = inverted.f0Hz.coerceIn(65f, 480f)
+                inverted
+            } else {
+                _uiState.value.biomechDna
+            }
+            val lpc = VoiceDspEngine.computeLpcLevinsonDurbin(midSlice, 16)
+            val formants = VoiceDspEngine.extractFormantsFromLpc(lpc, sampleRate)
+
+            val historySeed = if (spectrogram.isNotEmpty()) {
+                spectrogram.takeLast(14).map { col ->
+                    List(32) { b ->
+                        val idx = ((b.toFloat() / 31f) * (col.size - 1)).toInt().coerceIn(0, col.lastIndex)
+                        col[idx]
+                    }
+                }
+            } else {
+                List(10) { spec }
+            }
+
+            var updatedForSync: StudioUiState? = null
+            _uiState.update { state ->
+                val keepLiveMeters = state.isLiveAuditionPlaying
+                val nextTelemetry = if (keepLiveMeters) {
+                    state.telemetry.copy(
+                        lufsIntegrated = res.lufsIntegrated,
+                        truePeakDbtp = res.truePeakDbtp,
+                        dynamicRangeDb = res.dynamicRangeDb,
+                        formantsLiveHz = formants.toList(),
+                        spectrogramCols = spectrogram,
+                        waveformPreview = wave,
+                        keyDetection = keyDet,
+                        durationSec = res.samples.size.toFloat() / sampleRate,
+                        sampleRate = sampleRate,
+                        sampleCount = res.samples.size,
+                        nanSanitizedCount = res.nanSanitizedCount
+                    )
+                } else {
+                    AudioTelemetry(
+                        rmsDb = res.rmsDb,
+                        peakDb = res.peakDb,
+                        gainReductionDb = res.maxGainReductionDb,
+                        lufsIntegrated = res.lufsIntegrated,
+                        truePeakDbtp = res.truePeakDbtp,
+                        dynamicRangeDb = res.dynamicRangeDb,
+                        detectedF0Hz = f0,
+                        pitchNoteLabel = noteLabel,
+                        pitchCents = cents,
+                        rdLive = dna.rd,
+                        formantsLiveHz = formants.toList(),
+                        spectrumBands = spec,
+                        spectrumHistory = historySeed,
+                        spectrogramCols = spectrogram,
+                        waveformPreview = wave,
+                        keyDetection = keyDet,
+                        durationSec = res.samples.size.toFloat() / sampleRate,
+                        sampleRate = sampleRate,
+                        sampleCount = res.samples.size,
+                        nanSanitizedCount = res.nanSanitizedCount
+                    )
+                }
+                val next = state.copy(
+                    isHdRendering = false,
+                    isHdSynced = true,
+                    sourceBaseF0Hz = sourceBaseF0Hz,
+                    lastDspMs = res.processingTimeMs,
+                    biomechDna = dna,
+                    telemetry = nextTelemetry
+                )
+                updatedForSync = next
+                next
+            }
+            updatedForSync?.let { syncLiveSnapshot(it) }
+        } finally {
+            _uiState.update { it.copy(isHdRendering = false) }
+            try {
+                Thread.currentThread().priority = previousPriority
+            } catch (_: Throwable) { }
         }
     }
 
@@ -376,21 +483,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val raw = rawSamples
         if (raw.isEmpty()) return
         stopPlayback()
+        syncLiveSnapshot()
         playJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isPlaying = true,
                     isLiveAuditionPlaying = true,
-                    playbackSourceLabel = "EDICIÓN EN TIEMPO REAL (<12 ms · MUEVE CUALQUIER BARRA)",
-                    statusMessage = "AUDICIÓN EN VIVO ACTIVA · Mueve cualquier barra y escucha el cambio al instante"
+                    playbackSourceLabel = "MOTOR HÍBRIDO EN VIVO · PSOLA 48 kHz",
+                    statusMessage = "EN VIVO SIN BLOQUEOS · Cambia tono, pecho, cabeza, resonancia, eco o synth al instante"
                 )
             }
             audioIo.playRawWithLiveDsp(
                 rawSamples = raw,
                 sampleRate = sampleRate,
-                getDspSettings = { _uiState.value.dspSettings },
-                getBiomechDna = { _uiState.value.biomechDna },
-                getLoopEnabled = { _uiState.value.liveLoopAudition },
+                sourceBaseF0Hz = sourceBaseF0Hz,
+                getLiveParams = { liveVoiceParams },
                 onLiveMeter = { rmsDb, peakDb, f0, spec, grDb, progress ->
                     val (nLbl, cts) = VoiceDspEngine.f0ToNoteAndCents(f0)
                     _uiState.update { state ->
@@ -516,6 +623,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                if (source == AudioExportSource.EDITED_VOICE && !_uiState.value.isHdSynced && rawSamples.isNotEmpty()) {
+                    reprocessDspImmediate(invertBiomech = false)
+                }
+                val finalMonoBuf = when (source) {
+                    AudioExportSource.EDITED_VOICE -> if (editedSamples.isNotEmpty()) editedSamples else rawSamples
+                    AudioExportSource.AGENT_OUTPUT -> agentSamples
+                }
                 var sigHex = ""
                 ctx.contentResolver.openOutputStream(uri)?.use { out ->
                     if (isStereoOut) {
@@ -524,13 +638,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         sigHex = s1
                         audioIo.writeStereoWavPcm16(lOut, rOut, out, sampleRate)
                     } else {
-                        val (mOut, s1) = if (applyWm) AcousticWatermarkEngine.embedWatermark(monoBuf, wmSha, sampleRate) else monoBuf to ""
+                        val (mOut, s1) = if (applyWm) AcousticWatermarkEngine.embedWatermark(finalMonoBuf, wmSha, sampleRate) else finalMonoBuf to ""
                         sigHex = s1
                         audioIo.writeWavPcm16(mOut, out, sampleRate)
                     }
                 }
                 val chLabel = if (isStereoOut) "ESTÉREO" else "MONO"
-                val totalBytes = if (isStereoOut) agentLeft.size * 4 + 44 else monoBuf.size * 2 + 44
+                val totalBytes = if (isStereoOut) agentLeft.size * 4 + 44 else finalMonoBuf.size * 2 + 44
                 val wmLabel = if (applyWm && sigHex.isNotEmpty()) " · Firma Anti-Deepfake #$sigHex" else ""
                 _uiState.update {
                     it.copy(

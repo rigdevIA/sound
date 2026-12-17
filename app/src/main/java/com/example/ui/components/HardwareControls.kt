@@ -406,6 +406,7 @@ fun PbrHydraulicSlider(
     valueFormatter: (Float) -> String,
     onValueChange: (Float) -> Unit,
     testTagName: String,
+    onValueChangeFinished: () -> Unit = {},
     hint: String? = null,
     accentColor: Color = Gold24k,
     modifier: Modifier = Modifier
@@ -415,6 +416,7 @@ fun PbrHydraulicSlider(
     val defaultNorm = ((defaultValue - valueRange.start) / span).coerceIn(0f, 1f)
     val latestValue by rememberUpdatedState(value)
     val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
 
     Column(
@@ -472,21 +474,27 @@ fun PbrHydraulicSlider(
                             val usable = (trackWidthPx - pad * 2f).coerceAtLeast(1f)
                             val n = ((offset.x - pad) / usable).coerceIn(0f, 1f)
                             latestOnChange(valueRange.start + n * span)
+                            latestOnFinished()
                         },
                         onDoubleTap = {
                             latestOnChange(defaultValue)
+                            latestOnFinished()
                         }
                     )
                 }
                 .pointerInput(valueRange) {
-                    detectHorizontalDragGestures { change, dragAmount ->
-                        change.consume()
-                        val pad = 16.dp.toPx()
-                        val usable = (trackWidthPx - pad * 2f).coerceAtLeast(1f)
-                        val deltaNorm = dragAmount / usable
-                        val next = (latestValue + deltaNorm * span).coerceIn(valueRange.start, valueRange.endInclusive)
-                        latestOnChange(next)
-                    }
+                    detectHorizontalDragGestures(
+                        onDragEnd = { latestOnFinished() },
+                        onDragCancel = { latestOnFinished() },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val pad = 16.dp.toPx()
+                            val usable = (trackWidthPx - pad * 2f).coerceAtLeast(1f)
+                            val deltaNorm = dragAmount / usable
+                            val next = (latestValue + deltaNorm * span).coerceIn(valueRange.start, valueRange.endInclusive)
+                            latestOnChange(next)
+                        }
+                    )
                 },
             contentAlignment = Alignment.Center
         ) {

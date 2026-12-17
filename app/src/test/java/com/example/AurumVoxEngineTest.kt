@@ -250,4 +250,105 @@ class AurumVoxEngineTest {
         assertTrue("Dubbed audio must be non-empty", dubEn.size > 20_000)
         assertTrue("Dubbed audio must contain zero NaNs", dubEn.all { it.isFinite() })
     }
+
+    @Test
+    fun liveHybridVoiceEngine_realTimePitchEchoSynthAndLatencyBudget() {
+        val sr = VoiceDspEngine.TARGET_SAMPLE_RATE
+        val baseF0 = 180f
+        val raw = generateSyntheticVoiceSignal(f0Hz = baseF0, durationSec = 0.65f)
+        val blockSize = 512
+
+        // 1. Subir tono en vivo (+5 semitonos ≈ 240 Hz) con LiveVoiceDspProcessor
+        val procUp = com.example.audio.LiveVoiceDspProcessor(sampleRate = sr, sourceBaseF0Hz = baseF0)
+        val outUp = FloatArray(raw.size)
+        val block = FloatArray(blockSize)
+        val paramsUp = com.example.audio.LiveVoiceParams(
+            dsp = VoiceDspSettings(pitchShiftSemitones = 5.0f, reverbMix = 0f),
+            dna = BiomechDna(f0Hz = baseF0, vibratoPct = 0f),
+            loopEnabled = true
+        )
+        var off = 0
+        var writtenTotal = 0
+        val t0 = System.nanoTime()
+        while (writtenTotal + blockSize <= outUp.size) {
+            val (nextOff, w) = procUp.processBlock(raw, off, block, blockSize, paramsUp)
+            System.arraycopy(block, 0, outUp, writtenTotal, w)
+            off = nextOff
+            writtenTotal += w
+        }
+        val avgMsPerBlock = ((System.nanoTime() - t0) / 1_000_000.0) / (writtenTotal / blockSize).coerceAtLeast(1)
+        val measuredUp = VoiceDspEngine.detectPitchYin(outUp.copyOfRange(sr / 4, sr / 4 + 2048), sr)
+        assertTrue("Live pitch +5st must raise F0 above 215 Hz (got $measuredUp Hz)", measuredUp > 215f)
+        assertTrue("Live block processing must be faster than 10.6ms budget (avg=${"%.2f".format(avgMsPerBlock)} ms)", avgMsPerBlock < 10.6)
+        assertTrue("Live pitch-up audio must contain zero NaNs", outUp.all { it.isFinite() })
+
+        // 2. Bajar tono en vivo moviendo únicamente Tono Base F0 Objetivo (180 Hz -> 125 Hz)
+        val procDown = com.example.audio.LiveVoiceDspProcessor(sampleRate = sr, sourceBaseF0Hz = baseF0)
+        val outDown = FloatArray(raw.size)
+        val paramsDown = com.example.audio.LiveVoiceParams(
+            dsp = VoiceDspSettings(pitchShiftSemitones = 0f, reverbMix = 0f),
+            dna = BiomechDna(f0Hz = 125f, vibratoPct = 0f),
+            loopEnabled = true
+        )
+        off = 0
+        writtenTotal = 0
+        while (writtenTotal + blockSize <= outDown.size) {
+            val (nextOff, w) = procDown.processBlock(raw, off, block, blockSize, paramsDown)
+            System.arraycopy(block, 0, outDown, writtenTotal, w)
+            off = nextOff
+            writtenTotal += w
+        }
+        val measuredDown = VoiceDspEngine.detectPitchYin(outDown.copyOfRange(sr / 4, sr / 4 + 2048), sr)
+        assertTrue("Live F0 target 125 Hz must lower F0 below 150 Hz (got $measuredDown Hz)", measuredDown in 95f..150f)
+
+        // 3. Pecho + Cabeza + Eco + todos los modos del Sintetizador Vocal (Vivo + Render HD)
+        for (mode in com.example.model.VocalSynthMode.entries) {
+            val dspCfg = VoiceDspSettings(
+                pitchShiftSemitones = 2.0f,
+                formantShiftSemitones = 1.5f,
+                echoMix = 0.35f,
+                echoTimeMs = 180f,
+                echoFeedback = 0.45f,
+                synthMode = mode,
+                synthMix = if (mode == com.example.model.VocalSynthMode.OFF) 0f else 0.45f,
+                synthDetuneSt = 0f,
+                synthBrightness = 0.65f,
+                reverbMix = 0.18f
+            )
+            val dnaCfg = BiomechDna(
+                f0Hz = 200f,
+                chestPct = 92f,
+                headPct = 88f,
+                squilloPct = 76f,
+                tractLengthCm = 15.8f,
+                rd = 1.25f,
+                vibratoPct = 55f
+            )
+            val procMode = com.example.audio.LiveVoiceDspProcessor(sampleRate = sr, sourceBaseF0Hz = baseF0)
+            val (_, w) = procMode.processBlock(raw, 0, block, blockSize, com.example.audio.LiveVoiceParams(dspCfg, dnaCfg, true))
+            assertEquals(blockSize, w)
+            assertTrue("Live block for $mode must be finite", block.all { it.isFinite() && it in -1f..1f })
+        }
+
+        // 4. Paridad HD Offline (processChain con F0 sincronizado + Eco + Sintetizador)
+        val hdSettings = VoiceDspSettings(
+            pitchShiftSemitones = 2.0f,
+            echoMix = 0.32f,
+            echoTimeMs = 210f,
+            echoFeedback = 0.40f,
+            synthMode = com.example.model.VocalSynthMode.CHOIR_HARMONY,
+            synthMix = 0.42f,
+            reverbMix = 0.16f
+        )
+        val hdRes = VoiceDspEngine.processChain(
+            rawSamples = raw,
+            settings = hdSettings,
+            sampleRate = sr,
+            dna = BiomechDna(f0Hz = 200f, chestPct = 85f, headPct = 80f),
+            sourceBaseF0Hz = baseF0
+        )
+        assertEquals(raw.size, hdRes.samples.size)
+        assertEquals(0, hdRes.nanSanitizedCount)
+        assertTrue("HD render with Echo + Choir Synth must be finite", hdRes.samples.all { it.isFinite() })
+    }
 }
